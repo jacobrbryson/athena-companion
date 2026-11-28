@@ -255,8 +255,8 @@ export class LiveConversation {
       if (part.inlineData?.data) this.play(fromBase64(part.inlineData.data));
     }
     if (sc.outputTranscription?.text) {
-      // Live marks silence as "<no speech>" and pauses as "{pause}".
-      this.said += String(sc.outputTranscription.text).replace(/<no speech>|\{pause\}/gi, '');
+      // Live marks silence ("<no speech>", "<no speech detected>") and pauses ("{pause}").
+      this.said += String(sc.outputTranscription.text).replace(/<no speech[^>]*>|\{pause\}/gi, '');
       this.events.onCaptions(this.heard, this.said);
     }
     if (sc.turnComplete) void this.flush();
