@@ -1,0 +1,346 @@
+import { api } from '../api/client';
+
+/**
+ * Live conversation: talk with Athena over Gemini Live.
+ *
+ * The page streams the microphone straight to Gemini and plays her voice as it
+ * arrives. Gemini decides when you've finished, answers in Aoede, and stops the
+ * moment you talk over her. The server (core_api services/live) only:
+ *
+ * - hands out a one-use token with her instructions, voice and tool locked in
+ *   (POST /api/v1/live/session) — the page never sees the key and can't change
+ *   who she is;
+ * - runs her `look_up` tool against the person's own connected sources
+ *   (POST /api/v1/live/tool);
+ * - saves each finished exchange to the conversation (POST /api/v1/live/turn).
+ *
+ * A Live connection lasts about ten minutes. When Gemini says it's going away
+ * we take a new token and reconnect; the new session's instructions include
+ * the turns saved so far, so she picks up where she was.
+ */
+
+const WS_BASE =
+  'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained';
+const MIC_RATE = 16000;
+const VOICE_RATE = 24000;
+/** Mic level (RMS of a 0..1 signal) above which we count it as you talking — for the latency readout only. */
+const VOICE_RMS = 0.02;
+
+export type LiveStatus = 'off' | 'connecting' | 'listening' | 'speaking' | 'error';
+
+export interface LiveEvents {
+  onStatus: (status: LiveStatus, detail?: string) => void;
+  /** Running captions: what she heard you say, and what she's saying. */
+  onCaptions: (heard: string, said: string) => void;
+  /** End of your speech to her first sound, in ms. */
+  onLatency: (ms: number) => void;
+  /** A turn was saved to the conversation. */
+  onSaved: () => void;
+  /** Mic level 0..1, for the indicator. */
+  onLevel?: (level: number) => void;
+}
+
+interface StartResponse { token: string; model: string; expiresAt: string }
+
+// The worklet posts ~100 ms of 16 kHz Int16 PCM at a time, plus its level.
+const WORKLET = `
+class MicChunks extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Int16Array(1600); this.n = 0; this.sum = 0; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      const s = Math.max(-1, Math.min(1, ch[i]));
+      this.sum += s * s;
+      this.buf[this.n++] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      if (this.n === this.buf.length) {
+        this.port.postMessage({ pcm: this.buf.buffer.slice(0), rms: Math.sqrt(this.sum / this.n) });
+        this.n = 0; this.sum = 0;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('athena-mic-chunks', MicChunks);
+`;
+
+function toBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function fromBase64(b64: string): Int16Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+}
+
+export function liveSupported(): boolean {
+  return typeof window !== 'undefined' && typeof WebSocket !== 'undefined' &&
+    typeof AudioWorkletNode !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+}
+
+export class LiveConversation {
+  private ws: WebSocket | null = null;
+  private mic: MediaStream | null = null;
+  private micCtx: AudioContext | null = null;
+  private voiceCtx: AudioContext | null = null;
+  private playing: AudioBufferSourceNode[] = [];
+  private playAt = 0;
+  private heard = '';
+  private said = '';
+  private cutOff = false;
+  private lastVoiceAt = 0;
+  private awaitingFirstSound = true;
+  private stopped = false;
+  private reconnecting = false;
+  /** What they said in the last saved exchange, for an `act` that lands after the save. */
+  private lastHeard = '';
+  /** Tool calls still out; quiet while one runs isn't silence. */
+  private toolsOut = 0;
+  /** She called end_conversation: stop once she's finished her goodbye. */
+  private ending = false;
+  private lastActivity = 0;
+  private idleTimer: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * `idleMs`: stop after this long with nobody talking — neither you, nor her,
+   * nor a lookup under way. Ten seconds when the wake word started it.
+   */
+  constructor(private sessionId: string, private events: LiveEvents, private options: { idleMs?: number } = {}) {}
+
+  async start(): Promise<void> {
+    this.stopped = false;
+    this.ending = false;
+    this.lastActivity = performance.now();
+    if (this.options.idleMs) {
+      const idleMs = this.options.idleMs;
+      this.idleTimer = setInterval(() => {
+        if (this.isSpeaking() || this.toolsOut > 0) this.lastActivity = performance.now();
+        else if (performance.now() - this.lastActivity > idleMs) this.stop();
+      }, 500);
+    }
+    this.events.onStatus('connecting');
+    try {
+      await this.openAudio();
+      await this.connect();
+    } catch (err) {
+      this.events.onStatus('error', err instanceof Error ? err.message : 'Could not start');
+      this.stop();
+    }
+  }
+
+  stop(): void {
+    if (this.idleTimer) clearInterval(this.idleTimer);
+    this.idleTimer = null;
+    this.stopped = true;
+    void this.flush();
+    this.ws?.close();
+    this.ws = null;
+    this.silence();
+    this.mic?.getTracks().forEach((t) => t.stop());
+    this.mic = null;
+    void this.micCtx?.close();
+    void this.voiceCtx?.close();
+    this.micCtx = null;
+    this.voiceCtx = null;
+    this.events.onStatus('off');
+  }
+
+  private timeZone() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; }
+  }
+
+  private async openAudio() {
+    this.mic = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    });
+    // Chrome resamples the mic into a 16 kHz context, which is what Live wants.
+    this.micCtx = new AudioContext({ sampleRate: MIC_RATE });
+    this.voiceCtx = new AudioContext({ sampleRate: VOICE_RATE });
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+    try { await this.micCtx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+    const node = new AudioWorkletNode(this.micCtx, 'athena-mic-chunks');
+    node.port.onmessage = (e: MessageEvent<{ pcm: ArrayBuffer; rms: number }>) => {
+      const { pcm, rms } = e.data;
+      this.events.onLevel?.(Math.min(1, rms * 8));
+      if (rms > VOICE_RMS && !this.isSpeaking()) {
+        this.lastVoiceAt = performance.now();
+        this.lastActivity = this.lastVoiceAt;
+        this.awaitingFirstSound = true;
+      }
+      if (this.ws?.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: toBase64(pcm), mimeType: `audio/pcm;rate=${MIC_RATE}` } } }));
+      }
+    };
+    this.micCtx.createMediaStreamSource(this.mic).connect(node);
+  }
+
+  private async connect() {
+    const { token, model } = await api.post<StartResponse>('/api/v1/live/session', {
+      sessionId: this.sessionId,
+      timeZone: this.timeZone(),
+    });
+    await new Promise<void>((resolve, reject) => {
+      const ws = new WebSocket(`${WS_BASE}?access_token=${encodeURIComponent(token)}`);
+      this.ws = ws;
+      let ready = false;
+      ws.onopen = () => ws.send(JSON.stringify({ setup: { model: `models/${model}` } }));
+      ws.onmessage = async (ev) => {
+        const raw = typeof ev.data === 'string' ? ev.data : await (ev.data as Blob).text();
+        let msg: Record<string, any>;
+        try { msg = JSON.parse(raw); } catch { return; }
+        if (msg.setupComplete && !ready) {
+          ready = true;
+          this.events.onStatus('listening');
+          resolve();
+          return;
+        }
+        this.onServer(msg);
+      };
+      ws.onerror = () => { if (!ready) reject(new Error('Could not reach Gemini Live')); };
+      ws.onclose = (e) => {
+        if (!ready) { reject(new Error(e.reason || 'Gemini Live closed the connection')); return; }
+        if (this.ws === ws) this.ws = null;
+        if (!this.stopped && !this.reconnecting) void this.reconnect(e.reason);
+      };
+    });
+  }
+
+  /** A connection ends after ~10 minutes: save, take a new token, carry on. */
+  private async reconnect(reason?: string) {
+    if (this.stopped || this.reconnecting) return;
+    this.reconnecting = true;
+    try {
+      await this.flush();
+      this.events.onStatus('connecting', reason);
+      const old = this.ws;
+      this.ws = null;
+      old?.close();
+      await this.connect();
+    } catch (err) {
+      this.events.onStatus('error', err instanceof Error ? err.message : 'Lost the connection');
+      this.stop();
+    } finally {
+      this.reconnecting = false;
+    }
+  }
+
+  private isSpeaking() {
+    return !!this.voiceCtx && this.playAt > this.voiceCtx.currentTime + 0.05;
+  }
+
+  private onServer(msg: Record<string, any>) {
+    if (msg.goAway) { void this.reconnect('Refreshing the connection'); return; }
+    if (msg.toolCall?.functionCalls) { void this.runTools(msg.toolCall.functionCalls); return; }
+    const sc = msg.serverContent;
+    if (!sc) return;
+    if (sc.interrupted) {
+      // You talked over her: stop now. What she got through is saved, marked
+      // as cut off, when your next words arrive (or at turnComplete).
+      this.silence();
+      this.cutOff = true;
+      this.events.onStatus('listening');
+    }
+    if (sc.inputTranscription?.text) {
+      // Your words after anything she said start a new exchange: save the last one.
+      if (this.said) void this.flush();
+      this.heard += sc.inputTranscription.text;
+      this.events.onCaptions(this.heard, this.said);
+    }
+    for (const part of sc.modelTurn?.parts || []) {
+      if (part.inlineData?.data) this.play(fromBase64(part.inlineData.data));
+    }
+    if (sc.outputTranscription?.text) {
+      // Live marks silence as "<no speech>" and pauses as "{pause}".
+      this.said += String(sc.outputTranscription.text).replace(/<no speech>|\{pause\}/gi, '');
+      this.events.onCaptions(this.heard, this.said);
+    }
+    if (sc.turnComplete) void this.flush();
+  }
+
+  private play(pcm: Int16Array) {
+    const ctx = this.voiceCtx;
+    if (!ctx || !pcm.length) return;
+    if (this.awaitingFirstSound && this.lastVoiceAt) {
+      this.events.onLatency(Math.round(performance.now() - this.lastVoiceAt));
+      this.awaitingFirstSound = false;
+    }
+    const buf = ctx.createBuffer(1, pcm.length, VOICE_RATE);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 0x8000;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    this.playAt = Math.max(this.playAt, ctx.currentTime + 0.02);
+    src.start(this.playAt);
+    this.playAt += buf.duration;
+    this.playing.push(src);
+    src.onended = () => {
+      this.playing = this.playing.filter((s) => s !== src);
+      this.lastActivity = performance.now();
+      if (this.isSpeaking() || this.stopped) return;
+      if (this.ending) this.stop();
+      else this.events.onStatus('listening');
+    };
+    this.events.onStatus('speaking');
+  }
+
+  /** Stop her voice now (you talked over her). */
+  private silence() {
+    for (const s of this.playing) { try { s.stop(); } catch { /* already ended */ } }
+    this.playing = [];
+    this.playAt = 0;
+  }
+
+  /**
+   * Her tool calls. Lookups and actions are non-blocking: she keeps talking
+   * while they run, and each result is handed to her once she's finished her
+   * sentence (WHEN_IDLE). end_conversation stops us after her goodbye.
+   */
+  private async runTools(calls: Array<{ id: string; name: string; args?: unknown }>) {
+    const heard = (this.heard.trim() || this.lastHeard).slice(0, 2000);
+    this.toolsOut += calls.length;
+    const functionResponses = await Promise.all(calls.map(async (c) => {
+      try {
+        if (c.name === 'end_conversation') {
+          this.ending = true;
+          // Already quiet (no goodbye queued): stop once the reply lands.
+          if (!this.isSpeaking()) setTimeout(() => { if (this.ending && !this.isSpeaking()) this.stop(); }, 1500);
+          return { id: c.id, name: c.name, response: { result: 'ok', scheduling: 'SILENT' } };
+        }
+        const out = await api.post<{ result: string }>('/api/v1/live/tool', {
+          sessionId: this.sessionId, name: c.name, args: c.args, heard, timeZone: this.timeZone(),
+        });
+        return { id: c.id, name: c.name, response: { result: out.result, scheduling: 'WHEN_IDLE' } };
+      } catch {
+        return { id: c.id, name: c.name, response: { result: "That failed just now. Say so plainly; don't guess or claim it worked.", scheduling: 'WHEN_IDLE' } };
+      } finally {
+        this.toolsOut--;
+        this.lastActivity = performance.now();
+      }
+    }));
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+  }
+
+  /** Save what's been said since the last save. */
+  private async flush() {
+    const heard = this.heard.trim();
+    const said = this.said.trim();
+    const interrupted = this.cutOff;
+    if (heard) this.lastHeard = heard;
+    this.heard = '';
+    this.said = '';
+    this.cutOff = false;
+    if (!heard && !said) return;
+    try {
+      await api.post('/api/v1/live/turn', { sessionId: this.sessionId, heard, said, interrupted });
+      this.events.onSaved();
+    } catch {
+      /* a lost turn shouldn't end the conversation */
+    }
+  }
+}

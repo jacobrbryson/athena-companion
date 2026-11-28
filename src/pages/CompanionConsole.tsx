@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useChat, type Message } from '../athena/useChat';
 import { useVoiceInput } from '../athena/useVoiceInput';
 import { useConversation } from '../athena/useConversation';
+import { useLiveConversation } from '../athena/useLiveConversation';
 import type { CutOff } from '../athena/useSpeech';
 import { useSpeech, type PreparedSpeech } from '../athena/useSpeech';
 import { UnityAthena, type AthenaBridge } from '../athena/UnityAthena';
@@ -431,8 +432,12 @@ export function CompanionConsole() {
     [chat, threadUuid]
   );
   const conversation = useConversation(tts, talk);
+  // Live conversation (Gemini Live): her voice streams straight from Gemini.
+  // Each finished exchange is saved server-side, so reload the transcript.
+  const loadHistory = chat.loadHistory;
+  const live = useLiveConversation(chat.sessionId, useCallback(() => { void loadHistory(); }, [loadHistory]));
   // Talking with her hands-free is being here, though nothing is touched.
-  useStayAwake(conversation.active);
+  useStayAwake(conversation.active || live.active);
 
   useEffect(() => {
     if (inputOpen) inputMenuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
@@ -877,6 +882,16 @@ export function CompanionConsole() {
               <p className="max-w-[85%] rounded-2xl bg-emerald-500/10 px-4 py-2 text-sm italic opacity-70">{conversation.interim}</p>
             </div>
           )}
+          {live.active && live.heard && (
+            <div className="flex justify-end">
+              <p className="max-w-[85%] rounded-2xl bg-emerald-500/10 px-4 py-2 text-sm italic opacity-70">{live.heard}</p>
+            </div>
+          )}
+          {live.active && live.said && (
+            <div className="flex justify-start">
+              <p className="max-w-[85%] rounded-2xl bg-white/5 px-4 py-2 text-sm italic opacity-70">{live.said}</p>
+            </div>
+          )}
 
           {/* Approval cards live in the transcript above, after the reply that
               proposed them. Inside the scroller on purpose: a floating card
@@ -917,14 +932,20 @@ export function CompanionConsole() {
                 }}
                 className="absolute bottom-14 left-0 z-50 w-64 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-emerald-500/30 bg-[#06131c] shadow-2xl shadow-black"
               >
-                <button role="menuitemcheckbox" aria-checked={conversation.active} type="button" disabled={!conversation.isSupported}
-                  onClick={() => { closeInputMenu(); voice.stop(); conversation.toggle(); }}
+                <button role="menuitemcheckbox" aria-checked={live.active} type="button" disabled={!live.isSupported}
+                  onClick={() => { closeInputMenu(); voice.stop(); conversation.stop(); tts.interrupt(); live.toggle(); }}
                   className="w-full px-4 py-3 text-left text-sm hover:bg-emerald-500/10 focus-visible:bg-emerald-500/10 disabled:opacity-40">
+                  <span className="flex justify-between"><span className="flex items-center gap-2"><span aria-hidden className="inline-grid w-5 shrink-0 place-items-center">⚡</span>Live conversation</span><span>{live.active ? 'On' : 'Beta'}</span></span>
+                  <span className="mt-1 block text-xs text-emerald-100/50">{live.isSupported ? 'Talk in real time. Interrupt her any time.' : 'Live voice is unavailable in this browser.'}</span>
+                </button>
+                <button role="menuitemcheckbox" aria-checked={conversation.active} type="button" disabled={!conversation.isSupported}
+                  onClick={() => { closeInputMenu(); voice.stop(); live.stop(); conversation.toggle(); }}
+                  className="w-full border-t border-emerald-500/15 px-4 py-3 text-left text-sm hover:bg-emerald-500/10 focus-visible:bg-emerald-500/10 disabled:opacity-40">
                   <span className="flex justify-between"><span className="flex items-center gap-2"><span aria-hidden className="inline-grid w-5 shrink-0 place-items-center text-lg leading-none">∞</span>Conversation mode</span><span>{conversation.active ? 'On' : 'Off'}</span></span>
                   <span className="mt-1 block text-xs text-emerald-100/50">{conversation.isSupported ? 'Keep the mic on and talk naturally.' : 'Voice input is unavailable in this browser.'}</span>
                 </button>
                 <button role="menuitemcheckbox" aria-checked={voice.listening} type="button" disabled={!voice.isSupported}
-                  onClick={() => { closeInputMenu(); conversation.stop(); voice.toggle(); }}
+                  onClick={() => { closeInputMenu(); conversation.stop(); live.stop(); voice.toggle(); }}
                   className="w-full border-t border-emerald-500/15 px-4 py-3 text-left text-sm hover:bg-emerald-500/10 focus-visible:bg-emerald-500/10 disabled:opacity-40">
                   <span className="flex justify-between"><span className="flex items-center gap-2"><span aria-hidden className="inline-grid w-5 shrink-0 place-items-center">🎤</span>Click to talk</span><span>{voice.listening ? 'Listening' : ''}</span></span>
                   <span className="mt-1 block text-xs text-emerald-100/50">{voice.isSupported ? 'Speak one message, then the mic closes.' : 'Voice input is unavailable in this browser.'}</span>
@@ -950,7 +971,7 @@ export function CompanionConsole() {
               id={inputId}
               value={draft}
               onChange={(e) => setDraft(e.target.value.slice(0, MAX_MESSAGE))}
-              placeholder={threadUuid ? 'Reply in this thread…' : conversation.active ? 'conversation on: just talk…' : voice.listening ? 'listening…' : 'Tell Athena…'}
+              placeholder={threadUuid ? 'Reply in this thread…' : live.active ? 'live: just talk…' : conversation.active ? 'conversation on: just talk…' : voice.listening ? 'listening…' : 'Tell Athena…'}
               autoComplete="off"
               className={`h-12 w-full rounded-full bg-white/5 pl-4 text-base outline-none placeholder:opacity-40 focus:bg-white/10 ${
                 foldedCards.length ? 'pr-16' : 'pr-4'
@@ -975,8 +996,14 @@ export function CompanionConsole() {
             Send
           </button>
         </form>
-        {(conversation.active || voice.listening || sight.enabled || sight.cameraLive || sight.athenaLooking) && (
+        {(live.active || conversation.active || voice.listening || sight.enabled || sight.cameraLive || sight.athenaLooking) && (
           <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2 text-[11px] text-emerald-200/70">
+            {live.active && <button type="button" onClick={live.stop} title="Stop live conversation" className="flex items-center gap-1.5 hover:text-emerald-100">
+              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-300" style={{ boxShadow: `0 0 0 ${Math.round(live.level * 6)}px rgba(110,231,183,0.3)` }} />
+              {live.status === 'connecting' ? 'Connecting…' : live.status === 'speaking' ? 'Athena is talking' : 'Live: listening'}
+              {live.latencyMs != null && <span className="font-mono tabular-nums opacity-60">{(live.latencyMs / 1000).toFixed(1)} s</span>}
+              <span aria-hidden>×</span>
+            </button>}
             {conversation.active && <button type="button" onClick={conversation.stop} title="Stop conversation mode" className="flex items-center gap-1.5 hover:text-emerald-100">
               <span aria-hidden className={conversation.hearing ? 'h-1.5 w-1.5 rounded-full bg-emerald-300 ring-2 ring-emerald-300/30' : 'h-1.5 w-1.5 rounded-full bg-emerald-300'} />
               Conversation on <span aria-hidden>×</span>
@@ -991,6 +1018,7 @@ export function CompanionConsole() {
         )}
         {voice.error && <p className="px-4 pb-2 text-center text-xs text-red-300">{voice.error}</p>}
         {conversation.error && <p className="px-4 pb-2 text-center text-xs text-red-300">{conversation.error}</p>}
+        {live.error && <p className="px-4 pb-2 text-center text-xs text-red-300">{live.error}</p>}
       </section>
 
       </div>
