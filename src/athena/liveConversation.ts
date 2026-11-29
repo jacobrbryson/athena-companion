@@ -1,4 +1,5 @@
 import { api } from '../api/client';
+import { fillerFor, loadFillers, nextFiller } from './liveFillers';
 
 /**
  * Live conversation: talk with Athena over Gemini Live.
@@ -25,6 +26,12 @@ const MIC_RATE = 16000;
 const VOICE_RATE = 24000;
 /** Mic level (RMS of a 0..1 signal) above which we count it as you talking — for the latency readout only. */
 const VOICE_RMS = 0.02;
+/** This long after your last word with no answer, "Hmm." Most answers start sooner. */
+const HMM_AT_MS = 1800;
+/** A lookup still out this long after she last made a sound: "Still looking." */
+const STILL_AT_MS = 5000;
+/** She's said something this recently: a filler on top would be one too many. */
+const JUST_SPOKE_MS = 1200;
 
 export type LiveStatus = 'off' | 'connecting' | 'listening' | 'speaking' | 'error';
 
@@ -105,6 +112,17 @@ export class LiveConversation {
   private ending = false;
   private lastActivity = 0;
   private idleTimer: ReturnType<typeof setInterval> | null = null;
+  private fillers: Awaited<ReturnType<typeof loadFillers>> = null;
+  private fillTimer: ReturnType<typeof setInterval> | null = null;
+  /** When her own (not a filler's) voice last arrived and will have finished, and your words last did. */
+  private herAudioAt = 0;
+  private herUntil = 0;
+  private heardAt = 0;
+  /** When any sound of hers, filler or not, will have finished. */
+  private soundUntil = 0;
+  private hmmFor = 0;
+  private stillFrom = 0;
+  private stillSaid = 0;
 
   /**
    * `idleMs`: stop after this long with nobody talking — neither you, nor her,
@@ -124,8 +142,9 @@ export class LiveConversation {
       }, 500);
     }
     this.events.onStatus('connecting');
+    this.fillTimer = setInterval(() => this.fillSilence(), 100);
     try {
-      await this.openAudio();
+      [this.fillers] = await Promise.all([loadFillers(), this.openAudio()]);
       await this.connect();
     } catch (err) {
       this.events.onStatus('error', err instanceof Error ? err.message : 'Could not start');
@@ -136,6 +155,8 @@ export class LiveConversation {
   stop(): void {
     if (this.idleTimer) clearInterval(this.idleTimer);
     this.idleTimer = null;
+    if (this.fillTimer) clearInterval(this.fillTimer);
+    this.fillTimer = null;
     this.stopped = true;
     void this.flush();
     this.ws?.close();
@@ -183,6 +204,8 @@ export class LiveConversation {
     const { token, model } = await api.post<StartResponse>('/api/v1/live/session', {
       sessionId: this.sessionId,
       timeZone: this.timeZone(),
+      // The fillers are ours to play, so she doesn't announce a lookup herself as well.
+      fillers: !!this.fillers,
     });
     await new Promise<void>((resolve, reject) => {
       const ws = new WebSocket(`${WS_BASE}?access_token=${encodeURIComponent(token)}`);
@@ -249,10 +272,18 @@ export class LiveConversation {
       // Your words after anything she said start a new exchange: save the last one.
       if (this.said) void this.flush();
       this.heard += sc.inputTranscription.text;
+      this.heardAt = performance.now();
       this.events.onCaptions(this.heard, this.said);
     }
     for (const part of sc.modelTurn?.parts || []) {
-      if (part.inlineData?.data) this.play(fromBase64(part.inlineData.data));
+      if (!part.inlineData?.data) continue;
+      if (this.awaitingFirstSound && this.lastVoiceAt) {
+        this.events.onLatency(Math.round(performance.now() - this.lastVoiceAt));
+        this.awaitingFirstSound = false;
+      }
+      this.play(fromBase64(part.inlineData.data));
+      this.herAudioAt = performance.now();
+      this.herUntil = this.soundUntil;
     }
     if (sc.outputTranscription?.text) {
       // Live marks silence ("<no speech>", "<no speech detected>") and pauses ("{pause}").
@@ -265,10 +296,6 @@ export class LiveConversation {
   private play(pcm: Int16Array) {
     const ctx = this.voiceCtx;
     if (!ctx || !pcm.length) return;
-    if (this.awaitingFirstSound && this.lastVoiceAt) {
-      this.events.onLatency(Math.round(performance.now() - this.lastVoiceAt));
-      this.awaitingFirstSound = false;
-    }
     const buf = ctx.createBuffer(1, pcm.length, VOICE_RATE);
     const ch = buf.getChannelData(0);
     for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 0x8000;
@@ -278,6 +305,7 @@ export class LiveConversation {
     this.playAt = Math.max(this.playAt, ctx.currentTime + 0.02);
     src.start(this.playAt);
     this.playAt += buf.duration;
+    this.soundUntil = performance.now() + (this.playAt - ctx.currentTime) * 1000;
     this.playing.push(src);
     src.onended = () => {
       this.playing = this.playing.filter((s) => s !== src);
@@ -294,6 +322,34 @@ export class LiveConversation {
     for (const s of this.playing) { try { s.stop(); } catch { /* already ended */ } }
     this.playing = [];
     this.playAt = 0;
+    this.soundUntil = Math.min(this.soundUntil, performance.now());
+    this.herUntil = Math.min(this.herUntil, performance.now());
+  }
+
+  /** Play a recorded line through her own voice queue, so it can't overlap her and is cut off like her. */
+  private fill(key: string) {
+    const pcm = nextFiller(this.fillers, key);
+    if (pcm && !this.ending && !this.stopped) this.play(pcm);
+  }
+
+  /** "Hmm." when an answer is slow, "Still looking." when a lookup is. */
+  private fillSilence() {
+    const now = performance.now();
+    if (this.isSpeaking() || this.ending || this.stopped || !this.ws) return;
+    if (this.toolsOut > 0) {
+      if (this.stillSaid < 2 && now - Math.max(this.soundUntil, this.stillFrom) > STILL_AT_MS) {
+        this.stillSaid++;
+        this.fill('still');
+      }
+      return;
+    }
+    // You said something (words, not just noise), stopped, and she hasn't made a sound since.
+    const last = this.lastVoiceAt;
+    if (this.heard.trim() && last && this.hmmFor !== last && this.herAudioAt < last && this.heardAt > last - 6000 &&
+      this.soundUntil < last && now - last > HMM_AT_MS && now - last < HMM_AT_MS + 2500) {
+      this.hmmFor = last;
+      this.fill('hmm');
+    }
   }
 
   /**
@@ -303,7 +359,14 @@ export class LiveConversation {
    */
   private async runTools(calls: Array<{ id: string; name: string; args?: unknown }>) {
     const heard = (this.heard.trim() || this.lastHeard).slice(0, 2000);
+    if (this.toolsOut === 0) {
+      this.stillFrom = performance.now();
+      this.stillSaid = 0;
+    }
     this.toolsOut += calls.length;
+    // Say what's happening, unless she is saying it herself or has just spoken.
+    const filler = fillerFor(calls);
+    if (filler && performance.now() > this.herUntil + JUST_SPOKE_MS) this.fill(this.fillers?.has(filler) ? filler : 'look');
     const functionResponses = await Promise.all(calls.map(async (c) => {
       try {
         if (c.name === 'end_conversation') {
