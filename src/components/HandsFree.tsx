@@ -7,7 +7,7 @@ import { chatSessionId, handsFreeApi, type HandsFreeStatus } from '../native/han
 const STATE_TEXT: Record<HandsFreeStatus['state'], string> = {
   off: 'Off',
   starting: 'Starting…',
-  waiting: 'Listening for “Athena”',
+  waiting: 'Listening for “Hey Athena”',
   listening: 'Hearing you…',
   thinking: 'Thinking…',
   page: 'Conversation mode (on screen)',
@@ -15,7 +15,7 @@ const STATE_TEXT: Record<HandsFreeStatus['state'], string> = {
 };
 
 /**
- * Hands-free on this phone: say "Athena", hear a chime, talk. Only in the
+ * Hands-free on this phone: say "Hey Athena", hear a chime, talk. Only in the
  * Android app — the listening runs natively (HandsFreeService) so it keeps
  * going with the screen off. Everything up to the wake word, and the words
  * after it, is heard on the phone; only the text goes to her.
@@ -68,7 +68,7 @@ export function HandsFree() {
     <section className="mb-8">
       <Label>hands-free</Label>
       <p className="mb-3 text-sm opacity-70">
-        Just talk — “Athena, what time is it?” — screen off, phone in a pocket. She answers out loud, and you can
+        Just talk — “Hey Athena, what time is it?” — screen off, phone in a pocket. She answers out loud, and you can
         follow up once without saying her name. Left on, it comes back whenever you open the app.
       </p>
       <button
@@ -79,7 +79,7 @@ export function HandsFree() {
           on ? 'border border-red-400/50 text-red-200' : 'bg-emerald-500/80 text-black'
         }`}
       >
-        {on ? 'Stop listening' : 'Listen for “Athena”'}
+        {on ? 'Stop listening' : 'Listen for “Hey Athena”'}
       </button>
       <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.25em] opacity-60">
         {STATE_TEXT[status.state] ?? status.state}
