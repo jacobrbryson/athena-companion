@@ -36,10 +36,19 @@ export interface PaceDetail {
   projects?: PaceProject[];
 }
 
+export interface FuelSplit { nights: number; avg: number; others: number; othersAvg: number; gap: number; under?: number }
+export interface FuelDetail {
+  status: string;
+  maintenance?: { kcal: number; intake: number; lbPerWeek: number; days: number; weighIns: number; coverage: number } | null;
+  light?: FuelSplit | null;
+  late?: FuelSplit | null;
+}
+
 export type Study =
   | (StudyBase & { id: 'sleep-climate'; detail: SleepClimate | null })
   | (StudyBase & { id: 'thermostat-setpoint'; detail: SetpointDetail | null })
-  | (StudyBase & { id: 'project-pace'; detail: PaceDetail | null });
+  | (StudyBase & { id: 'project-pace'; detail: PaceDetail | null })
+  | (StudyBase & { id: 'fuel'; detail: FuelDetail | null });
 
 export const researchApi = {
   list: () => api.get<{ studies: Study[] }>('/api/v1/research'),

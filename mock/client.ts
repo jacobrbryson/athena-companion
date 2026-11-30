@@ -1606,6 +1606,20 @@ async function route(method: string, path: string, body?: any): Promise<any> {
       if (date > today) fail(400, 'That day hasn’t happened yet.');
       return { nutrition: mockNutrition(state, date) };
     }
+    if (p === '/api/v1/dashboard/health/nutrition/history') {
+      const nutrition = mockNutrition(state, today);
+      const favs = new Map(nutrition.favorites.map(f => [f.label.toLowerCase(), f.uuid]));
+      const days = Array.from({ length: 93 }, (_, i) => {
+        const date = planAdd(today, i - 92);
+        const d = mockNutrition(state, date);
+        return { date, logged: d.entries.some(e => e.calories != null || e.protein_g != null), totals: d.totals };
+      });
+      let streak = 0;
+      for (let i = days[92].logged ? 92 : 91; i >= 0 && days[i].logged; i--) streak++;
+      const entries = state.entries.map(e => ({ source: 'manual', serving: null, barcode: null, ...e, favorite: favs.get(e.label.toLowerCase()) || null }))
+        .sort((a, b) => (a.eaten_on === b.eaten_on ? b.created_at.localeCompare(a.created_at) : b.eaten_on.localeCompare(a.eaten_on)));
+      return { today, targets: state.targets, nutrition, days, entries, streak };
+    }
     if (p === '/api/v1/dashboard/health/nutrition/scan') {
       await wait(1200);
       const how = localStorage.getItem('mock_scan') || (body.barcode ? 'barcode' : 'photo');
@@ -1638,6 +1652,15 @@ async function route(method: string, path: string, body?: any): Promise<any> {
       const fav = state.favorites?.find(f => f.uuid === decodeURIComponent(p.split('/')[6]));
       if (!fav) fail(404, 'Not found.');
       log({ ...fav, eaten_on: body.eaten_on }, 'favorite');
+      savePlan(state);
+      return { nutrition: mockNutrition(state, today) };
+    }
+    if (p.startsWith('/api/v1/dashboard/health/favorites/') && method === 'PATCH') {
+      const fav = state.favorites?.find(f => f.uuid === decodeURIComponent(p.split('/').pop() || ''));
+      if (!fav) fail(404, 'Not found.');
+      if (state.favorites!.some(f => f !== fav && f.label.toLowerCase() === String(body.label).toLowerCase())) fail(400, 'You already have a favorite with that name.');
+      Object.assign(fav!, food(body), { barcode: fav!.barcode });
+      state.favorites!.sort((a, c) => a.label.localeCompare(c.label));
       savePlan(state);
       return { nutrition: mockNutrition(state, today) };
     }
@@ -2968,7 +2991,7 @@ export const api = {
   cachedGet: <T>(path: string) => request<T>('GET', path),
   text: (path: string) => request<string>('GET', path),
   // A painted-looking placeholder for the dream picture.
-  blob: async (_path: string) => _path.includes('/provisions/ideas/') ? mockMealImage(_path) : new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024"><defs><radialGradient id="g" cx="70%" cy="25%" r="80%"><stop offset="0" stop-color="#f3c98b"/><stop offset=".25" stop-color="#6b4fc2"/><stop offset=".7" stop-color="#1a1147"/><stop offset="1" stop-color="#07061a"/></radialGradient></defs><rect width="1536" height="1024" fill="url(#g)"/><g fill="#d9ccff" opacity=".7"><circle cx="200" cy="140" r="3"/><circle cx="420" cy="90" r="2"/><circle cx="1300" cy="200" r="3"/><circle cx="900" cy="60" r="2"/></g><g fill="#2a1f66" stroke="#b9a6ff" stroke-opacity=".5"><rect x="250" y="520" width="220" height="380" rx="8"/><rect x="520" y="460" width="260" height="440" rx="8"/><rect x="830" y="560" width="200" height="340" rx="8"/></g><path d="M0 900 Q 768 800 1536 900 L1536 1024 L0 1024Z" fill="#120c33"/></svg>`], { type: 'image/svg+xml' }),
+  blob: async (_path: string) => _path.includes('/provisions/ideas/') || _path.includes('/health/favorites/') ? mockMealImage(_path) : new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024"><defs><radialGradient id="g" cx="70%" cy="25%" r="80%"><stop offset="0" stop-color="#f3c98b"/><stop offset=".25" stop-color="#6b4fc2"/><stop offset=".7" stop-color="#1a1147"/><stop offset="1" stop-color="#07061a"/></radialGradient></defs><rect width="1536" height="1024" fill="url(#g)"/><g fill="#d9ccff" opacity=".7"><circle cx="200" cy="140" r="3"/><circle cx="420" cy="90" r="2"/><circle cx="1300" cy="200" r="3"/><circle cx="900" cy="60" r="2"/></g><g fill="#2a1f66" stroke="#b9a6ff" stroke-opacity=".5"><rect x="250" y="520" width="220" height="380" rx="8"/><rect x="520" y="460" width="260" height="440" rx="8"/><rect x="830" y="560" width="200" height="340" rx="8"/></g><path d="M0 900 Q 768 800 1536 900 L1536 1024 L0 1024Z" fill="#120c33"/></svg>`], { type: 'image/svg+xml' }),
   post: <T>(path: string, data?: unknown) => request<T>('POST', path, data),
   put: <T>(path: string, data?: unknown) => request<T>('PUT', path, data),
   patch: <T>(path: string, data?: unknown) => request<T>('PATCH', path, data),

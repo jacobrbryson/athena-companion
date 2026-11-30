@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { researchApi, type PaceDetail, type SetpointDetail, type Study, type StudyStatus } from '../api/research';
+import { researchApi, type FuelDetail, type PaceDetail, type SetpointDetail, type Study, type StudyStatus } from '../api/research';
 import { PageHeader } from './PageHeader';
 import { SleepClimateBands } from './SleepClimatePanel';
 import './health.css';
@@ -13,6 +13,7 @@ const ASK: Record<Study['id'], string> = {
   'sleep-climate': 'What bedroom temperature helps me sleep best, and can you set it for tonight?',
   'thermostat-setpoint': 'What has my thermostat setpoint been doing to how long the heat runs?',
   'project-pace': 'How fast are my projects really moving, and which ones have stalled?',
+  'fuel': 'What calories would hold my weight, and does eating late or light show up in my recovery?',
 };
 
 /** Sample progress as "4 of 14 nights" — never a percentage of done, because a study keeps refining. */
@@ -66,6 +67,16 @@ function PaceDetailView({ detail }: { detail: PaceDetail }) {
   </>;
 }
 
+function FuelRows({ detail }: { detail: FuelDetail }) {
+  const { maintenance: m, light, late } = detail;
+  return <ul className="rs-projects">
+    {m && <li><strong>About {m.kcal.toLocaleString()} calories holds your weight</strong>
+      <span>{m.intake.toLocaleString()} logged a day · {m.lbPerWeek > 0 ? '+' : ''}{m.lbPerWeek} lb a week · {m.coverage}% of days logged</span></li>}
+    {light && <li><strong>After your lightest days</strong><span>Recovery {light.avg}% vs. {light.othersAvg}% · {light.nights} nights</span></li>}
+    {late && <li><strong>After food logged past 9 PM</strong><span>Recovery {late.avg}% vs. {late.othersAvg}% · {late.nights} nights</span></li>}
+  </ul>;
+}
+
 function StudyPanel({ study, onAsk }: { study: Study; onAsk: (text: string) => void }) {
   return <section className={`hp-panel rs-study rs-${study.status}`} aria-labelledby={`rs-${study.id}`}>
     <header>
@@ -78,6 +89,7 @@ function StudyPanel({ study, onAsk }: { study: Study; onAsk: (text: string) => v
     {study.status === 'ready' && study.id === 'sleep-climate' && study.detail && <SleepClimateBands data={study.detail} />}
     {study.status === 'ready' && study.id === 'thermostat-setpoint' && study.detail && <SetpointBands detail={study.detail} />}
     {study.status === 'ready' && study.id === 'project-pace' && study.detail && <PaceDetailView detail={study.detail} />}
+    {study.status === 'ready' && study.id === 'fuel' && study.detail && <FuelRows detail={study.detail} />}
     <footer>
       <small>{study.sources.join(' · ')}{study.confidence ? ` · ${study.confidence} confidence` : ''}</small>
       {study.status === 'ready' && <button type="button" className="hp-link" onClick={() => onAsk(ASK[study.id])}>Ask Athena</button>}

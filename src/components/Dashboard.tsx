@@ -16,7 +16,7 @@ import { buildFamilyRoster, type RosterRow } from './familyRoster';
 import { FamilyPeopleList } from './FamilyPeople';
 import { FamilyPersonEditor } from './FamilyPersonEditor';
 import { Drawer } from './Drawer';
-import { DoorToDoor, ModelsPage, EmergencyAlertSetup, Workplaces, WorkoutsPanel, FamilyFinance, FamilyProvisions, FamilyTrading, ResearchPage, GuardiansPage, WorkspacePage, PropertySecurity } from '../lazyPages';
+import { DoorToDoor, ModelsPage, EmergencyAlertSetup, Workplaces, WorkoutsPanel, NutritionPage, FamilyFinance, FamilyProvisions, FamilyTrading, ResearchPage, GuardiansPage, WorkspacePage, PropertySecurity } from '../lazyPages';
 import { HealthWatchModal } from './HealthWatch';
 import { HealthWatchPage } from './HealthWatchPage';
 import { PersonPage } from './PersonPage';
@@ -74,7 +74,7 @@ const FAMILY_CARD_ROWS = 5;
 
 /** Open a console panel; `consentFor` opens Connected apps on that provider's consent prompt. */
 export type OpenPanel = (panel: 'integrations' | 'memory' | 'actions' | 'notifications' | 'knows' | 'photo' | 'devices', options?: { consentFor?: string }) => void;
-export type DashboardSection = 'Dashboard' | 'Property' | 'Today' | 'Calendar' | 'Health' | 'Family' | 'Community' | 'Mail' | 'Work' | 'Projects' | 'News' | 'Dreams' | 'System' | 'Finance' | 'Models' | 'Workouts' | 'FamilyProvisions' | 'FamilyFinance' | 'FamilyTrading' | 'CommunityPlaces' | 'Research' | 'Guardians';
+export type DashboardSection = 'Dashboard' | 'Property' | 'Today' | 'Calendar' | 'Health' | 'Family' | 'Community' | 'Mail' | 'Work' | 'Projects' | 'News' | 'Dreams' | 'System' | 'Finance' | 'Models' | 'Workouts' | 'Nutrition' | 'FamilyProvisions' | 'FamilyFinance' | 'FamilyTrading' | 'CommunityPlaces' | 'Research' | 'Guardians';
 // Icons live in ./icons — one registry, so a drawn icon looks the same in
 // the nav, on its card and in the phone's bottom bar.
 export { DashboardIcon } from './icons';
@@ -90,7 +90,7 @@ export { DashboardIcon } from './icons';
 export const dashboardSections: DashboardSection[] = ['Dashboard', 'Health', 'Family', 'Community', 'Guardians', 'Property', 'Work', 'Research', 'System'];
 /** The nav entry a page lights up: a System tab lights System, a workout lights Health. */
 export const navSectionOf = (section: DashboardSection): DashboardSection =>
-  section === 'Workouts' ? 'Health' : section === 'CommunityPlaces' ? 'Community' : section === 'FamilyProvisions' || section === 'FamilyFinance' || section === 'FamilyTrading' ? 'Family' : SYSTEM_TAB_IDS.includes(section) ? 'System' : section;
+  section === 'Workouts' || section === 'Nutrition' ? 'Health' : section === 'CommunityPlaces' ? 'Community' : section === 'FamilyProvisions' || section === 'FamilyFinance' || section === 'FamilyTrading' ? 'Family' : SYSTEM_TAB_IDS.includes(section) ? 'System' : section;
 /** Family's tabs (2026-10-20): the family itself, and the household's money (Webull, read-only). Not System's Finance, which is Athena's own costs. */
 const FAMILY_TABS = [
   { id: 'Family', label: 'Family', icon: 'Family' },
@@ -1440,7 +1440,19 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
       ask="Help me review my WHOOP recovery, heart rate, HRV, sleep, training and nutrition. Am I trending the right way?"
       hero={<HealthOverview recovery={scoredDays} sleep={sleepDays} strain={strainDays} weighIns={weighDays} readiness={readiness}
         whoopNote={whoopNotes()} bodyNote={ready(body) ? null : bodyUnavailable}
-        weightPlan={weightGoal ? { value: weightGoal.value, title: weightGoal.project.title } : null} onAsk={onAsk} onWorkouts={go('Workouts')} />}
+        weightPlan={weightGoal ? { value: weightGoal.value, title: weightGoal.project.title } : null} onAsk={onAsk} onWorkouts={go('Workouts')} onNutrition={go('Nutrition')} />}
+    >
+      {null}
+    </SectionPage>;
+  }
+
+  /** /health/nutrition, reached from the Nutrition card's "Manage". */
+  function NutritionSectionPage() {
+    return <SectionPage ctx={ctx}
+      eyebrow="" title="Nutrition" blurb=""
+      ask="Look at my nutrition this week: calories, protein, carbs and fat against my targets. What should I change?"
+      hero={<NutritionPage onAsk={onAsk} onHealth={go('Health')} onProvisions={go('FamilyProvisions')}
+        groceriesNote={!summary || ready(summary?.groceries) ? null : groceriesUnavailable()} />}
     >
       {null}
     </SectionPage>;
@@ -2187,6 +2199,7 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     if (section === 'Calendar') return CalendarPage();
     if (section === 'Health') return HealthPage();
     if (section === 'Workouts') return WorkoutsPage();
+    if (section === 'Nutrition') return NutritionSectionPage();
     if (section === 'Family') return healthWatchUuid ? HealthWatchDetailPage(healthWatchUuid) : personKey ? PersonDetailPage(personKey) : FamilyPage();
     if (section === 'FamilyProvisions') return FamilyProvisionsPage();
     if (section === 'FamilyFinance') return FamilyFinancePage();

@@ -367,13 +367,17 @@ export class LiveConversation {
     // Say what's happening, unless she is saying it herself or has just spoken.
     const filler = fillerFor(calls);
     if (filler && performance.now() > this.herUntil + JUST_SPOKE_MS) this.fill(this.fillers?.has(filler) ? filler : 'look');
-    const functionResponses = await Promise.all(calls.map(async (c) => {
+    const goodbyeSaid = !!this.said.trim() || this.herAudioAt > this.heardAt;
+    const functionResponses = (await Promise.all(calls.map(async (c) => {
       try {
         if (c.name === 'end_conversation') {
           this.ending = true;
           // Already quiet (no goodbye queued): stop once the reply lands.
-          if (!this.isSpeaking()) setTimeout(() => { if (this.ending && !this.isSpeaking()) this.stop(); }, 1500);
-          return { id: c.id, name: c.name, response: { result: 'ok', scheduling: 'SILENT' } };
+          if (!this.isSpeaking()) setTimeout(() => { if (this.ending && !this.isSpeaking()) this.stop(); }, goodbyeSaid ? 1500 : 4000);
+          // Answering it makes her speak again: she said goodbye twice (2026-11-28).
+          // Only when she ended without a goodbye does it get an answer, so she says one.
+          if (goodbyeSaid) return null;
+          return { id: c.id, name: c.name, response: { result: 'Say a short goodbye.' } };
         }
         const out = await api.post<{ result: string }>('/api/v1/live/tool', {
           sessionId: this.sessionId, name: c.name, args: c.args, heard, timeZone: this.timeZone(),
@@ -385,8 +389,8 @@ export class LiveConversation {
         this.toolsOut--;
         this.lastActivity = performance.now();
       }
-    }));
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+    }))).filter((r) => r !== null);
+    if (functionResponses.length && this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
   }
 
   /** Save what's been said since the last save. */

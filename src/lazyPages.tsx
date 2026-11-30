@@ -37,6 +37,7 @@ export const ModelsPage = split(() => import('./components/ModelsPage').then((m)
 export const EmergencyAlertSetup = split(() => import('./components/EmergencyAlertSetup').then((m) => m.EmergencyAlertSetup));
 export const Workplaces = split(() => import('./components/Workplaces').then((m) => m.Workplaces));
 export const WorkoutsPanel = split(() => import('./components/Workouts').then((m) => m.WorkoutsPanel));
+export const NutritionPage = split(() => import('./components/NutritionPage').then((m) => m.NutritionPage));
 export const FamilyFinance = split(() => import('./components/FamilyFinance').then((m) => m.FamilyFinance));
 export const FamilyProvisions = split(() => import('./components/FamilyProvisions').then((m) => m.FamilyProvisions));
 export const FamilyTrading = split(() => import('./components/FamilyTrading').then((m) => m.FamilyTrading));

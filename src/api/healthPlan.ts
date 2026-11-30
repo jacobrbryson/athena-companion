@@ -53,6 +53,16 @@ export interface NutritionDay {
   /** The last 25 distinct foods logged that aren't starred, newest first (uuid = the latest entry's). */
   recent?: NutritionFavorite[];
 }
+/** The Nutrition page's read: today, the targets, and the last three months of days and entries. */
+export interface NutritionHistory {
+  today: string; targets: NutritionTargets | null; nutrition: NutritionDay;
+  /** The full days before today, then today; oldest first. `logged` means food, not only water. */
+  days: { date: string; logged: boolean; totals: NutritionTotals }[];
+  /** Newest first. */
+  entries: NutritionEntry[];
+  /** Days in a row with food logged. */
+  streak: number;
+}
 export interface ScanResult { entry: NutritionEntry; how: 'barcode' | 'photo' | 'described'; note: string; nutrition: NutritionDay }
 export interface HealthPlan { program: TrainingProgram | null; targets: NutritionTargets | null; nutrition: NutritionDay | null }
 export interface ProgramDraft {
@@ -82,6 +92,10 @@ export const healthPlanApi = {
   /** "Tell Athena": a few words ("Big Mac from McDonald's") she looks up and logs. */
   describe: (text: string, eatenOn = localDay()) =>
     api.post<ScanResult>('/api/v1/dashboard/health/nutrition/describe', { text, eaten_on: eatenOn, today: localDay() }),
+  history: () => api.get<NutritionHistory>(`/api/v1/dashboard/health/nutrition/history?today=${localDay()}&days=92`),
+  updateFavorite: (uuid: string, food: EntryDraft) => api.patch<{ nutrition: NutritionDay }>(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}`, { ...food, today: localDay() }),
+  /** A favorite's picture; the first view of a new food paints it, which takes a few seconds. */
+  favoriteImage: (uuid: string) => api.blob(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}/image`),
   saveFavorite: (food: EntryDraft) => api.post<{ nutrition: NutritionDay }>('/api/v1/dashboard/health/favorites', { ...food, today: localDay() }),
   removeFavorite: (uuid: string) => api.del<{ nutrition: NutritionDay }>(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}?today=${localDay()}`),
   logFavorite: (uuid: string, eatenOn = localDay()) => api.post<{ nutrition: NutritionDay }>(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}/log`, { eaten_on: eatenOn, today: localDay() }),

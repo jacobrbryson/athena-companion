@@ -44,6 +44,8 @@ interface Props {
   onAsk: (text: string) => void;
   /** Opens the Workouts page — every recorded workout. */
   onWorkouts: () => void;
+  /** Opens the Nutrition page (/health/nutrition). */
+  onNutrition: () => void;
 }
 
 // The trend chart shows the six weeks leading to today; the tiles show a week.
@@ -143,6 +145,9 @@ const PATHS: Record<string, ReactNode> = {
   briefcase: <><rect x="3.5" y="7.5" width="17" height="12" rx="2" /><path d="M9 7.5V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5v2M3.5 12.5h17" /></>,
   layers: <><path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8 12 3.5Z" /><path d="m3.5 12 8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5" /></>,
   trash: <><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5" /><path d="M10 11v5M14 11v5" /></>,
+  target: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.3" /></>,
+  flame: <path d="M12 3c.6 3.2 5.5 5.6 5.5 10.6a5.5 5.5 0 0 1-11 0c0-2.4 1.2-3.9 2.3-5 .2 1.6.9 2.5 1.8 3C10.4 8.6 10.6 5.4 12 3Z" />,
+  trend: <path d="M4 17l5.5-5.5 3.5 3.5L20 8M14.5 8H20v5.5" />,
   external: <><path d="M14 4.5h5.5V10M19.5 4.5 11 13" /><path d="M17.5 13.5v5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1h5" /></>,
   bulb: <><path d="M9 17.5h6M10 20.5h4" /><path d="M12 3.5a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2v1h5v-1c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3.5Z" /></>,
   close: <path d="M6 6l12 12M18 6 6 18" />,
@@ -289,7 +294,7 @@ function takeOf(readiness: HealthReadiness | null, program: TrainingProgram | nu
 // ---------------------------------------------------------------------------
 // The page
 // ---------------------------------------------------------------------------
-export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, whoopNote, bodyNote, weightPlan, onAsk, onWorkouts }: Props) {
+export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, whoopNote, bodyNote, weightPlan, onAsk, onWorkouts, onNutrition }: Props) {
   const [plan, setPlan] = useState<HealthPlan | null>(null);
   const [planError, setPlanError] = useState('');
   const [editing, setEditing] = useState<null | 'program' | 'food' | 'targets'>(null);
@@ -383,7 +388,7 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
 
     <div className="hp-grid hp-grid-bottom">
       <div className="hp-stack">
-        <NutritionPanel food={food} targets={targets} loading={!plan && !planError} onOpen={o => { setFoodOpen(o); setEditing('food'); }} onTargets={() => setEditing('targets')} onChanged={n => setPlan(prev => prev && { ...prev, nutrition: n })} />
+        <NutritionPanel food={food} targets={targets} loading={!plan && !planError} onOpen={o => { setFoodOpen(o); setEditing('food'); }} onManage={onNutrition} onChanged={n => setPlan(prev => prev && { ...prev, nutrition: n })} />
         <Progress weighIns={weighIns} workouts={workouts} days={PROGRESS_DAYS} targets={targets} weightPlan={weightPlan} bodyNote={bodyNote} onTargets={() => setEditing('targets')} />
       </div>
       <div className="hp-stack">
@@ -492,7 +497,7 @@ async function readBarcode(file: Blob): Promise<string | null> {
   } catch { return null; }
 }
 
-const kcalOf = (f: { calories: number | null }) => (f.calories != null ? `${f.calories} kcal` : '');
+export const kcalOf = (f: { calories: number | null }) => (f.calories != null ? `${f.calories} kcal` : '');
 
 /**
  * The Log food dialog (owner's 2026-11-18 mockup): Favorites and Recent tabs,
@@ -581,7 +586,7 @@ function LogFoodMenu({ label, busy, disabled, down, buttonClass, favorites, rece
 }
 
 /** A recent food, logged again as a plain entry. */
-const recentEntry = (f: NutritionFavorite, eatenOn?: string): EntryDraft => ({
+export const recentEntry = (f: NutritionFavorite, eatenOn?: string): EntryDraft => ({
   label: f.label, serving: f.serving, calories: f.calories, protein_g: f.protein_g, carbs_g: f.carbs_g, fat_g: f.fat_g, water_oz: f.water_oz, barcode: f.barcode, source: 'manual', ...(eatenOn ? { eaten_on: eatenOn } : {}),
 });
 
@@ -591,7 +596,7 @@ async function photoBody(file: File) {
   return { barcode, imageBase64: base64, mimeType: 'image/jpeg' };
 }
 
-function NutritionPanel({ food, targets, loading, onOpen, onTargets, onChanged }: { food: NutritionDay | null; targets: NutritionTargets | null; loading: boolean; onOpen: (o: FoodLogOpen) => void; onTargets: () => void; onChanged: (n: NutritionDay) => void }) {
+function NutritionPanel({ food, targets, loading, onOpen, onManage, onChanged }: { food: NutritionDay | null; targets: NutritionTargets | null; loading: boolean; onOpen: (o: FoodLogOpen) => void; onManage: () => void; onChanged: (n: NutritionDay) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const logFavorite = async (uuid: string) => {
@@ -631,14 +636,14 @@ function NutritionPanel({ food, targets, loading, onOpen, onTargets, onChanged }
           onTell={text => logged('Athena is looking it up…', () => healthPlanApi.describe(text), 'Athena couldn’t look that up.')}
           onPhoto={file => void logged('Athena is looking…', async () => healthPlanApi.scan(await photoBody(file)), 'Athena couldn’t read that photo.')}
           onManual={() => onOpen({ mode: 'manual' })} />
-        <button type="button" className="hp-push-right" onClick={onTargets}>{targets ? 'Targets' : 'Set targets'}</button>
+        <button type="button" className="hp-push-right" onClick={onManage}>Manage <Icon name="arrowRight" /></button>
       </div>
       {error && <p className="hp-error" role="status">{error}</p>}
     </>}
   </section>;
 }
 
-function Modal({ title, eyebrow, onClose, children, wide }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Modal({ title, eyebrow, onClose, children, wide }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', esc);
@@ -654,15 +659,15 @@ function Modal({ title, eyebrow, onClose, children, wide }: { title: string; eye
 }
 
 const numOrNull = (s: string) => (s.trim() === '' ? null : Number(s));
-const FOOD_BLANK = { label: '', serving: '', calories: '', protein_g: '', carbs_g: '', fat_g: '', water_oz: '' };
-type FoodDraft = typeof FOOD_BLANK;
+export const FOOD_BLANK = { label: '', serving: '', calories: '', protein_g: '', carbs_g: '', fat_g: '', water_oz: '' };
+export type FoodDraft = typeof FOOD_BLANK;
 const str = (v: number | string | null | undefined) => (v == null ? '' : String(v));
-const draftOf = (e: NutritionEntry): FoodDraft => ({ label: e.label, serving: e.serving || '', calories: str(e.calories), protein_g: str(e.protein_g), carbs_g: str(e.carbs_g), fat_g: str(e.fat_g), water_oz: str(e.water_oz) });
-const foodOfDraft = (d: FoodDraft) => ({ label: d.label, serving: d.serving.trim() || null, calories: numOrNull(d.calories), protein_g: numOrNull(d.protein_g), carbs_g: numOrNull(d.carbs_g), fat_g: numOrNull(d.fat_g), water_oz: numOrNull(d.water_oz) });
+export const draftOf = (e: Pick<NutritionEntry, keyof FoodDraft>): FoodDraft => ({ label: e.label, serving: e.serving || '', calories: str(e.calories), protein_g: str(e.protein_g), carbs_g: str(e.carbs_g), fat_g: str(e.fat_g), water_oz: str(e.water_oz) });
+export const foodOfDraft = (d: FoodDraft) => ({ label: d.label, serving: d.serving.trim() || null, calories: numOrNull(d.calories), protein_g: numOrNull(d.protein_g), carbs_g: numOrNull(d.carbs_g), fat_g: numOrNull(d.fat_g), water_oz: numOrNull(d.water_oz) });
 const SOURCE_TAG: Partial<Record<EntrySource, string>> = { photo: 'Photo estimate', barcode: 'Barcode', favorite: 'Favorite', described: 'Told Athena' };
 
 /** The food fields shared by the manual form and an entry being corrected. */
-function FoodFields({ draft, setDraft }: { draft: FoodDraft; setDraft: (f: (d: FoodDraft) => FoodDraft) => void }) {
+export function FoodFields({ draft, setDraft }: { draft: FoodDraft; setDraft: (f: (d: FoodDraft) => FoodDraft) => void }) {
   const set = (k: keyof FoodDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft(d => ({ ...d, [k]: e.target.value }));
   return <>
     <label className="hp-span">What was it<input value={draft.label} onChange={set('label')} placeholder="Chicken rice bowl" maxLength={120} /></label>
@@ -676,12 +681,12 @@ function FoodFields({ draft, setDraft }: { draft: FoodDraft; setDraft: (f: (d: F
 }
 
 /** The Today food log, as the Health page's Nutrition card opens it; the briefing's Nutrition stat opens the same one. */
-export function TodayFoodLog({ food, targets, onClose, onChanged }: { food: NutritionDay | null; targets: NutritionTargets | null; onClose: () => void; onChanged: (n: NutritionDay) => void }) {
-  return <FoodLog food={food} targets={targets} open={{ mode: 'list' }} onClose={onClose} onChanged={onChanged} />;
+export function TodayFoodLog({ food, targets, date, inline, onClose, onChanged }: { food: NutritionDay | null; targets: NutritionTargets | null; date?: string; inline?: boolean; onClose: () => void; onChanged: (n: NutritionDay) => void }) {
+  return <FoodLog food={food} targets={targets} open={{ mode: 'list' }} date={date} inline={inline} onClose={onClose} onChanged={onChanged} />;
 }
 
 /** The Today's Food sidebar: the day, its totals against targets, Add Food, and what was logged. */
-function FoodLog({ food, targets, open, onClose, onChanged }: { food: NutritionDay | null; targets: NutritionTargets | null; open: FoodLogOpen; onClose: () => void; onChanged: (n: NutritionDay) => void }) {
+function FoodLog({ food, targets, open, date: startOn, inline, onClose, onChanged }: { food: NutritionDay | null; targets: NutritionTargets | null; open: FoodLogOpen; /** The day to open on; today when left out. */ date?: string; /** On the page (the Nutrition page’s Log Food tab) instead of in the sidebar. */ inline?: boolean; onClose: () => void; onChanged: (n: NutritionDay) => void }) {
   // Escape closes the sidebar — unless the Add Food menu is open, which Escape closes first.
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.hp-lf')) onClose(); };
@@ -699,7 +704,7 @@ function FoodLog({ food, targets, open, onClose, onChanged }: { food: NutritionD
   const manualRef = useRef<HTMLFormElement>(null);
   // The day being looked at: today by default, paged back with the arrows, never past today.
   const today = localDay();
-  const [date, setDate] = useState(food?.date || today);
+  const [date, setDate] = useState(startOn || food?.date || today);
   const [past, setPast] = useState<NutritionDay | null>(null);
   const [loadingDay, setLoadingDay] = useState(false);
   const isToday = date >= today;
@@ -709,6 +714,8 @@ function FoodLog({ food, targets, open, onClose, onChanged }: { food: NutritionD
     setLoadingDay(true); setError('');
     try { setPast((await healthPlanApi.day(d)).nutrition); } catch (err) { setError((err as Error).message || 'Couldn’t load that day.'); } finally { setLoadingDay(false); }
   }, []);
+  // Opened on a past day: its log isn't the one handed in.
+  useEffect(() => { if (startOn && startOn < localDay()) void loadDay(startOn); }, [startOn, loadDay]);
   const go = (days: number) => {
     const next = localDay(new Date(Date.parse(`${date}T12:00:00`) + days * DAY));
     if (next > today) return;
@@ -778,19 +785,7 @@ function FoodLog({ food, targets, open, onClose, onChanged }: { food: NutritionD
     const unit = m.unit || '';
     return { ...m, share: goal ? v / goal : 0, text: goal ? `${v.toLocaleString()} / ${goal.toLocaleString()}${unit} (${Math.round((v / goal) * 100)}%)` : `${v.toLocaleString()}${unit || ' cal'}` };
   });
-  return createPortal(<div className="fme hp-food-drawer" role="dialog" aria-modal="true" aria-labelledby="food-log-title">
-    <button type="button" className="fme-scrim" aria-label="Close food log" onClick={onClose} />
-    <aside className="fme-panel hp-food-panel">
-      <header className="fme-head">
-        <span className="fme-badge"><Icon name="food" /></span>
-        <div><small>NUTRITION</small><h2 id="food-log-title">{title}</h2></div>
-        <button type="button" className="fme-close" aria-label="Close food log" onClick={onClose}><Icon name="close" /></button>
-        <svg className="fme-wave" viewBox="0 0 400 110" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 96 C90 92 160 70 230 62 S340 40 400 18" />
-          <path d="M40 104 C130 98 200 80 270 72 S360 52 400 36" />
-        </svg>
-      </header>
-      <div className="fme-scroll hp-food-scroll">
+  const body = <>
     <div className="hp-day-nav">
       <button type="button" aria-label="Previous day" disabled={!!busy || loadingDay} onClick={() => go(-1)}><Icon name="chevronLeft" /></button>
       <div><strong><Icon name="calendar" />{isToday ? 'Today' : noon(date).toLocaleDateString(undefined, { timeZone: 'UTC', weekday: 'long' })}</strong><small>{shortDay}</small></div>
@@ -843,12 +838,33 @@ function FoodLog({ food, targets, open, onClose, onChanged }: { food: NutritionD
       </div>
     </form>
     </div>
+  </>;
+  if (inline) return <section className="hp-panel hp-food-drawer hp-food-inline" aria-label={title}>{body}</section>;
+  return createPortal(<div className="fme hp-food-drawer" role="dialog" aria-modal="true" aria-labelledby="food-log-title">
+    <button type="button" className="fme-scrim" aria-label="Close food log" onClick={onClose} />
+    <aside className="fme-panel hp-food-panel">
+      <header className="fme-head">
+        <span className="fme-badge"><Icon name="food" /></span>
+        <div><small>NUTRITION</small><h2 id="food-log-title">{title}</h2></div>
+        <button type="button" className="fme-close" aria-label="Close food log" onClick={onClose}><Icon name="close" /></button>
+        <svg className="fme-wave" viewBox="0 0 400 110" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 96 C90 92 160 70 230 62 S340 40 400 18" />
+          <path d="M40 104 C130 98 200 80 270 72 S360 52 400 36" />
+        </svg>
+      </header>
+      <div className="fme-scroll hp-food-scroll">
+        {body}
       </div>
     </aside>
   </div>, document.body);
 }
 
-function TargetsEditor({ targets, onClose, onSaved }: { targets: NutritionTargets | null; onClose: () => void; onSaved: (t: NutritionTargets) => void }) {
+export function TargetsEditor({ targets, onClose, onSaved }: { targets: NutritionTargets | null; onClose: () => void; onSaved: (t: NutritionTargets) => void }) {
+  return <Modal title="Daily targets" eyebrow="WHAT A GOOD DAY ADDS UP TO" onClose={onClose}><TargetsForm targets={targets} onSaved={onSaved} /></Modal>;
+}
+
+/** The targets form, in the dialog above and on the Nutrition page’s Targets tab. */
+export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | null; onSaved: (t: NutritionTargets) => void }) {
   const str = (v: number | null | undefined, f = (x: number) => String(x)) => (v == null ? '' : f(v));
   const [draft, setDraft] = useState({
     calories: str(targets?.calories), protein_g: str(targets?.protein_g), carbs_g: str(targets?.carbs_g), fat_g: str(targets?.fat_g),
@@ -867,9 +883,10 @@ function TargetsEditor({ targets, onClose, onSaved }: { targets: NutritionTarget
         calories: numOrNull(draft.calories), protein_g: numOrNull(draft.protein_g), carbs_g: numOrNull(draft.carbs_g), fat_g: numOrNull(draft.fat_g),
         water_oz: numOrNull(draft.water_oz), sleep_hours: numOrNull(draft.sleep_hours), target_weight_low_kg: lb(draft.low_lb), target_weight_high_kg: lb(draft.high_lb),
       })).targets);
+      setBusy(false);
     } catch (err) { setError((err as Error).message || 'Couldn’t save those.'); setBusy(false); }
   };
-  return <Modal title="Daily targets" eyebrow="WHAT A GOOD DAY ADDS UP TO" onClose={onClose}>
+  return (
     <form className="hp-form" onSubmit={save}>
       <label>Calories<input inputMode="numeric" value={draft.calories} onChange={set('calories')} /></label>
       <label>Protein g<input inputMode="numeric" value={draft.protein_g} onChange={set('protein_g')} /></label>
@@ -883,7 +900,7 @@ function TargetsEditor({ targets, onClose, onSaved }: { targets: NutritionTarget
       {error && <p className="hp-error hp-span" role="status">{error}</p>}
       <div className="hp-span hp-form-actions"><button type="submit" className="dashboard-chat-cta" disabled={busy}>{busy ? 'Saving…' : 'Save targets'} <span>↗</span></button></div>
     </form>
-  </Modal>;
+  );
 }
 
 const KINDS: { id: SessionKind; label: string }[] = [
