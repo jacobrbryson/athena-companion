@@ -34,7 +34,24 @@ let ipDrift = localStorage.getItem('mock_ip_drift') === 'true';
 const linkDown = () => localStorage.getItem('mock_link_down') === 'true';
 // Dev-only access fixtures: set mock_access_locked=true to review the gate.
 const mockAccess = () => ({ allowed: localStorage.getItem('mock_access_locked') !== 'true', requested: localStorage.getItem('mock_access_requested') === 'true' });
-const messages: { uuid: string; is_human: boolean; text: string; created_at: string }[] = [
+import type { ChatImage } from '../src/api/chatImages';
+/** Images in chat: uploads keep their bytes here; a made one takes six seconds. */
+const mockChatImages = new Map<string, ChatImage & { data?: Blob }>();
+function mockMakeImage(brief: string): ChatImage {
+  const image: ChatImage & { data?: Blob } = { uuid: crypto.randomUUID(), kind: 'made', status: 'working', width: null, height: null, name: null, created_at: new Date().toISOString(), brief, mine: true };
+  mockChatImages.set(image.uuid, image);
+  mockDraw(image, brief);
+  return { ...image };
+}
+function mockDraw(image: ChatImage & { data?: Blob }, brief: string) {
+  window.setTimeout(() => {
+    if (/fail/i.test(brief)) { image.status = 'failed'; image.error = 'OpenAI’s safety filter turned this one down. Rewording it may help.'; return; }
+    const c = document.createElement('canvas'); c.width = 1536; c.height = 1024;
+    const x = c.getContext('2d')!; const g = x.createLinearGradient(0, 0, 1536, 1024); g.addColorStop(0, '#0b3b5a'); g.addColorStop(1, '#1dd3a7'); x.fillStyle = g; x.fillRect(0, 0, 1536, 1024); x.fillStyle = '#fff'; x.font = '64px sans-serif'; x.fillText(brief.slice(0, 40), 90, 520);
+    c.toBlob((b) => { image.data = b!; image.status = 'ready'; image.width = 1536; image.height = 1024; });
+  }, 6000);
+}
+const messages: { uuid: string; is_human: boolean; text: string; created_at: string; images?: ChatImage[] }[] = [
   { uuid: 'm1', is_human: true, text: 'Remind me what we decided about the Iceland trip?', created_at: iso(DAY * 2) },
   {
     uuid: 'm2',
@@ -2383,9 +2400,24 @@ Sam` };
   if (p === '/api/v1/dashboard/news') return dashboardNews();
   if (p.startsWith('/api/v1/system/')) return mockSystemBilling(p, new URLSearchParams(window.location.search));
   if (p === '/api/v1/session') return { session: { uuid: 'mock-session', mode: 'companion' } };
+  if (p === '/api/v1/chat-images' && method === 'GET') return { images: [...mockChatImages.values()].filter((i) => i.kind === 'made' && i.status === 'ready').reverse() };
+  if (p === '/api/v1/chat-images' && method === 'POST') {
+    const data = await fetch(`data:image/png;base64,${body.imageBase64}`).then((r) => r.blob());
+    const image = { uuid: crypto.randomUUID(), kind: body.kind || 'upload', status: 'ready' as const, width: body.width, height: body.height, name: body.name || null, created_at: new Date().toISOString(), mine: true, data };
+    mockChatImages.set(image.uuid, image);
+    return { image };
+  }
+  if (p.startsWith('/api/v1/chat-images/')) {
+    const image = mockChatImages.get(p.split('/')[4]);
+    if (!image) fail(404, 'Image not found');
+    if (method === 'DELETE') { image!.status = 'deleted'; image!.data = undefined; return { ok: true }; }
+    if (p.endsWith('/retry')) { image!.status = 'working'; image!.error = undefined; mockDraw(image!, 'second try'); }
+    return { image: { ...image! } };
+  }
   if (p === '/api/v1/message' && method === 'GET') return [...messages];
   if (p === '/api/v1/message' && method === 'POST') {
-    const human = { uuid: `h-${Date.now()}`, is_human: true, text: body.text, created_at: new Date().toISOString() };
+    const attached = [...(body.imageEdit ? [body.imageEdit.image] : []), ...(body.images || [])].map((u: string) => ({ ...mockChatImages.get(u)! }));
+    const human = { uuid: `h-${Date.now()}`, is_human: true, text: body.text, created_at: new Date().toISOString(), ...(attached.length ? { images: attached } : {}) };
     messages.push(human);
     // Stands in for the server's guessed "let me check…" line, returned with
     // the acknowledgement when the client asks for one (companion.filler).
@@ -2398,6 +2430,11 @@ Sam` };
           : null;
     setTimeout(() => {
       const remember = /remember|recall/i.test(body.text);
+      if (body.imageMode || body.imageEdit || /\b(draw|redesign|design|image|make it)\b/i.test(body.text)) {
+        const n = body.imageMode?.count || 1;
+        messages.push({ uuid: `a-${Date.now()}`, is_human: false, text: 'On it. Keeping your content and changing the look.', created_at: new Date().toISOString(), images: Array.from({ length: n }, () => mockMakeImage(body.text || 'image')) });
+        return;
+      }
       const proposed = maybePropose(body.text);
       messages.push({
         uuid: `a-${Date.now()}`,
@@ -2991,7 +3028,7 @@ export const api = {
   cachedGet: <T>(path: string) => request<T>('GET', path),
   text: (path: string) => request<string>('GET', path),
   // A painted-looking placeholder for the dream picture.
-  blob: async (_path: string) => _path.includes('/provisions/ideas/') || _path.includes('/health/favorites/') ? mockMealImage(_path) : new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024"><defs><radialGradient id="g" cx="70%" cy="25%" r="80%"><stop offset="0" stop-color="#f3c98b"/><stop offset=".25" stop-color="#6b4fc2"/><stop offset=".7" stop-color="#1a1147"/><stop offset="1" stop-color="#07061a"/></radialGradient></defs><rect width="1536" height="1024" fill="url(#g)"/><g fill="#d9ccff" opacity=".7"><circle cx="200" cy="140" r="3"/><circle cx="420" cy="90" r="2"/><circle cx="1300" cy="200" r="3"/><circle cx="900" cy="60" r="2"/></g><g fill="#2a1f66" stroke="#b9a6ff" stroke-opacity=".5"><rect x="250" y="520" width="220" height="380" rx="8"/><rect x="520" y="460" width="260" height="440" rx="8"/><rect x="830" y="560" width="200" height="340" rx="8"/></g><path d="M0 900 Q 768 800 1536 900 L1536 1024 L0 1024Z" fill="#120c33"/></svg>`], { type: 'image/svg+xml' }),
+  blob: async (_path: string) => _path.includes('/chat-images/') ? (mockChatImages.get(_path.split('/')[4])?.data || Promise.reject(new Error('gone'))) : _path.includes('/provisions/ideas/') || _path.includes('/health/favorites/') ? mockMealImage(_path) : new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024"><defs><radialGradient id="g" cx="70%" cy="25%" r="80%"><stop offset="0" stop-color="#f3c98b"/><stop offset=".25" stop-color="#6b4fc2"/><stop offset=".7" stop-color="#1a1147"/><stop offset="1" stop-color="#07061a"/></radialGradient></defs><rect width="1536" height="1024" fill="url(#g)"/><g fill="#d9ccff" opacity=".7"><circle cx="200" cy="140" r="3"/><circle cx="420" cy="90" r="2"/><circle cx="1300" cy="200" r="3"/><circle cx="900" cy="60" r="2"/></g><g fill="#2a1f66" stroke="#b9a6ff" stroke-opacity=".5"><rect x="250" y="520" width="220" height="380" rx="8"/><rect x="520" y="460" width="260" height="440" rx="8"/><rect x="830" y="560" width="200" height="340" rx="8"/></g><path d="M0 900 Q 768 800 1536 900 L1536 1024 L0 1024Z" fill="#120c33"/></svg>`], { type: 'image/svg+xml' }),
   post: <T>(path: string, data?: unknown) => request<T>('POST', path, data),
   put: <T>(path: string, data?: unknown) => request<T>('PUT', path, data),
   patch: <T>(path: string, data?: unknown) => request<T>('PATCH', path, data),

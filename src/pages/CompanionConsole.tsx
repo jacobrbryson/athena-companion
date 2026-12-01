@@ -19,6 +19,9 @@ import { EmergencyBanner } from '../components/EmergencyBanner';
 import { SystemBanner } from '../components/SystemBanner';
 import { MiniMap } from '../components/MiniMap';
 import { useNudges } from '../athena/useNudges';
+import { imageFiles, useImageDraft } from '../athena/useImageDraft';
+import { ImageDraftBar, ImageLibrary, ImageViewer, MessageImages } from '../components/ChatImages';
+import { DEFAULT_IMAGE_MODE, type ChatImage } from '../api/chatImages';
 import { ActionProposal, ActionProposalFolded } from '../components/ActionProposal';
 import { useActions } from '../athena/useActions';
 import { useDreamQuestions } from '../athena/useDreamQuestions';
@@ -61,9 +64,9 @@ const ARRIVAL_MIN_MS = 2600;
 const ARRIVAL_MAX_MS = 14000;
 // Same product call as Guardians: a longer "thinking" beat beats a desynced reveal.
 const MAX_VOICE_HOLD_MS = 20000;
-const MAX_MESSAGE = 2000;
+const MAX_MESSAGE = 6000;
 
-type Panel = 'memory' | 'photo' | 'camera' | 'brain' | 'devices' | 'local' | 'integrations' | 'actions' | 'notifications' | 'knows' | 'initiative' | null;
+type Panel = 'images' | 'memory' | 'photo' | 'camera' | 'brain' | 'devices' | 'local' | 'integrations' | 'actions' | 'notifications' | 'knows' | 'initiative' | null;
 
 export function CompanionConsole() {
   const location = useLocation();
@@ -133,6 +136,13 @@ export function CompanionConsole() {
   }, [chat.messages.length, checkLooks]);
 
   const [draft, setDraft] = useState('');
+  // Images waiting in the composer, and the one opened large.
+  const imageDraft = useImageDraft();
+  const [openImage, setOpenImage] = useState<ChatImage | null>(null);
+  const [deletedImages, setDeletedImages] = useState<Set<string>>(() => new Set());
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const filePickRef = useRef<HTMLInputElement | null>(null);
   const [threadUuid, setThreadUuid] = useState<string | null>(null);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -409,13 +419,31 @@ export function CompanionConsole() {
     }
   }, [chat.messages, chat.ready, tts]);
 
+  const takeImages = imageDraft.take;
   const send = useCallback(
     (text: string) => {
       const trimmed = text.trim().slice(0, MAX_MESSAGE);
-      if (!trimmed) return;
-      void chat.sendMessage(trimmed, { companion: { device: 'web' }, replyTo: threadUuid || undefined })
-        .catch(() => setDraft(trimmed));
+      const held = takeImages();
+      if (!trimmed && !held.uuids.length) { held.restore(); return; }
+      setSendError(null);
+      void chat.sendMessage(trimmed, {
+        companion: { device: 'web' },
+        replyTo: threadUuid || undefined,
+        images: held.uuids,
+        imageMode: held.mode || undefined,
+      }).then(held.done, (err) => {
+        setDraft(trimmed);
+        held.restore();
+        setSendError((err as Error).message || 'That didn’t send. Try again.');
+      });
     },
+    [chat, threadUuid, takeImages]
+  );
+
+  /** A painted selection and what to change there, from the image viewer. */
+  const sendEdit = useCallback(
+    (text: string, edit: { image: string; mask: string }) =>
+      chat.sendMessage(text, { companion: { device: 'web' }, replyTo: threadUuid || undefined, imageEdit: edit }),
     [chat, threadUuid]
   );
 
@@ -486,10 +514,38 @@ export function CompanionConsole() {
     };
   }, [menuOpen, sectionsOpen]);
 
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  // The box grows with what's typed, up to a few lines.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    // Empty is one line, whatever the placeholder's length would wrap to.
+    el.style.height = '48px';
+    if (!draft) return;
+    if (el.scrollHeight) el.style.height = `${Math.min(Math.max(el.scrollHeight, 48), 160)}px`;
+  }, [draft, view]);
+  const hasImages = chat.messages.some((m) => m.images?.length);
+  const canSend = !imageDraft.uploading && (!!draft.trim() || imageDraft.ready > 0);
+  const addImages = (files: File[]) => {
+    if (isKid || !files.length) return;
+    imageDraft.add(files);
+    inputRef.current?.focus();
+  };
+  /** A picture just took its space: stay at the end if that's where they were. */
+  const keepAtEnd = useCallback(() => {
+    const el = logRef.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 700) el.scrollTop = el.scrollHeight;
+  }, []);
+
+  const pictures = (message: Message) => !!message.images?.length && (
+    <MessageImages onOpen={setOpenImage} onGrow={keepAtEnd}
+      images={message.images.map((i) => (deletedImages.has(i.uuid) ? { ...i, status: 'deleted' as const } : i))} />
+  );
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const text = draft.trim();
-    if (!text) return;
+    if (!canSend) return;
     // Replying while something she raised is still open IS the engagement.
     // Asking for a thumbs-up on top of an actual answer would be worse data
     // and a worse conversation.
@@ -717,8 +773,13 @@ export function CompanionConsole() {
       </section>
 
       {/* Conversation beneath Athena */}
-      <section className="flex shrink-0 flex-col border-t border-emerald-500/15 bg-black/95">
-        <div ref={logRef} className="space-y-2 overflow-y-auto px-4 py-3" style={{ maxHeight: '34vh', minHeight: '18vh' }}>
+      <section className="relative flex shrink-0 flex-col border-t border-emerald-500/15 bg-black/95"
+        onDragOver={(e) => { if (!isKid && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
+        onDrop={(e) => { if (isKid) return; e.preventDefault(); setDropping(false); addImages(imageFiles(e.dataTransfer)); }}>
+        {dropping && <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-2xl border-2 border-dashed border-emerald-400/60 bg-black/80 text-sm text-emerald-100">Drop images to attach them</div>}
+        {/* Pictures need room to be looked at: the log is taller once there are some. */}
+        <div ref={logRef} className="space-y-2 overflow-y-auto px-4 py-3" style={{ maxHeight: hasImages ? '56vh' : '34vh', minHeight: '18vh' }}>
           {!threadUuid && chat.messages.length > 0 && <button type="button" disabled={historyBusy}
             className="w-full py-1 text-xs opacity-60" onClick={() => {
               setHistoryBusy(true); setHistoryError(null);
@@ -773,6 +834,7 @@ export function CompanionConsole() {
               >
                 {!entry.message.is_human && <AthenaAvatar size={32} className="mt-1 shrink-0" />}
                 <div className="min-w-0 max-w-[85%]">
+                {entry.message.is_human && pictures(entry.message)}
                 <p
                   className={`whitespace-pre-line break-words rounded-2xl px-4 py-2 text-sm leading-relaxed ${
                     entry.message.is_human
@@ -808,6 +870,7 @@ export function CompanionConsole() {
                     </span>
                   )}
                 </p>
+                {!entry.message.is_human && pictures(entry.message)}
                 <button type="button" className="px-2 py-1 text-xs opacity-60 hover:opacity-100"
                   onClick={() => {
                     setThreadUuid(entry.message.reply_to_uuid || entry.uuid);
@@ -899,7 +962,8 @@ export function CompanionConsole() {
               is the one thing in the app that must not be dismissed by reflex. */}
         </div>
 
-        <form onSubmit={onSubmit} className="flex items-center gap-2 border-t border-emerald-500/10 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {!isKid && <ImageDraftBar draft={imageDraft} />}
+        <form onSubmit={onSubmit} className="flex items-end gap-2 border-t border-emerald-500/10 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="relative shrink-0">
             <button ref={inputToggleRef} type="button"
               onClick={() => setInputOpen((v) => !v)}
@@ -930,7 +994,7 @@ export function CompanionConsole() {
                     items[next]?.focus();
                   }
                 }}
-                className="absolute bottom-14 left-0 z-50 w-64 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-emerald-500/30 bg-[#06131c] shadow-2xl shadow-black"
+                className="absolute bottom-14 left-0 z-50 max-h-[70dvh] w-64 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-emerald-500/30 bg-[#06131c] shadow-2xl shadow-black"
               >
                 <button role="menuitemcheckbox" aria-checked={live.active} type="button" disabled={!live.isSupported}
                   onClick={() => { closeInputMenu(); voice.stop(); conversation.stop(); tts.interrupt(); live.toggle(); }}
@@ -950,6 +1014,24 @@ export function CompanionConsole() {
                   <span className="flex justify-between"><span className="flex items-center gap-2"><span aria-hidden className="inline-grid w-5 shrink-0 place-items-center">🎤</span>Click to talk</span><span>{voice.listening ? 'Listening' : ''}</span></span>
                   <span className="mt-1 block text-xs text-emerald-100/50">{voice.isSupported ? 'Speak one message, then the mic closes.' : 'Voice input is unavailable in this browser.'}</span>
                 </button>
+                {!isKid && <>
+                <button role="menuitem" type="button" onClick={() => { closeInputMenu(); filePickRef.current?.click(); }}
+                  className="w-full border-t border-emerald-500/15 px-4 py-3 text-left text-sm hover:bg-emerald-500/10 focus-visible:bg-emerald-500/10">
+                  <span className="flex items-center gap-2"><span aria-hidden className="inline-grid w-5 shrink-0 place-items-center">📎</span>Attach images</span>
+                  <span className="mt-1 block text-xs text-emerald-100/50">Screenshots or photos to ask about or change. You can also paste or drop them.</span>
+                </button>
+                <button role="menuitemcheckbox" aria-checked={!!imageDraft.mode} type="button"
+                  onClick={() => { closeInputMenu(); imageDraft.setMode(imageDraft.mode ? null : DEFAULT_IMAGE_MODE); inputRef.current?.focus(); }}
+                  className="w-full border-t border-emerald-500/15 px-4 py-3 text-left text-sm hover:bg-emerald-500/10 focus-visible:bg-emerald-500/10">
+                  <span className="flex justify-between"><span className="flex items-center gap-2"><span aria-hidden className="inline-grid w-5 shrink-0 place-items-center">🎨</span>Create an image</span><span>{imageDraft.mode ? 'On' : ''}</span></span>
+                  <span className="mt-1 block text-xs text-emerald-100/50">Choose the shape and quality. Or just ask for one.</span>
+                </button>
+                <button role="menuitem" type="button" onClick={() => { closeInputMenu(); openPanel('images'); }}
+                  className="w-full border-t border-emerald-500/15 px-4 py-3 text-left text-sm hover:bg-emerald-500/10 focus-visible:bg-emerald-500/10">
+                  <span className="flex items-center gap-2"><span aria-hidden className="inline-grid w-5 shrink-0 place-items-center">🗂️</span>Your images</span>
+                  <span className="mt-1 block text-xs text-emerald-100/50">Everything she has made for you.</span>
+                </button>
+                </>}
                 <button role="menuitem" type="button" onClick={() => { closeInputMenu(); openPanel('camera'); }}
                   className="w-full border-t border-emerald-500/15 px-4 py-3 text-left text-sm hover:bg-emerald-500/10 focus-visible:bg-emerald-500/10">
                   <span className="flex justify-between"><span className="flex items-center gap-2"><span aria-hidden className="inline-grid w-5 shrink-0 place-items-center">👁️</span>Let her see</span><span>{sight.enabled ? 'On' : ''}</span></span>
@@ -967,13 +1049,32 @@ export function CompanionConsole() {
             Message Athena
           </label>
           <div className="relative min-w-0 flex-1">
-            <input
+            <input ref={filePickRef} type="file" accept="image/*" multiple className="hidden" tabIndex={-1} aria-hidden
+              onChange={(e) => { addImages(Array.from(e.target.files || [])); e.target.value = ''; }} />
+            {!isKid && (
+              <button type="button" onClick={() => filePickRef.current?.click()} aria-label="Attach images" title="Attach images (or paste or drop them)"
+                className="absolute bottom-1 left-1 grid h-10 w-10 place-items-center rounded-full text-emerald-200/70 hover:bg-emerald-500/10 hover:text-emerald-100">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="m4 18 5.5-5.5 4 4L16 14l5 4.5" />
+                </svg>
+              </button>
+            )}
+            <textarea
               id={inputId}
+              ref={inputRef}
+              rows={1}
               value={draft}
               onChange={(e) => setDraft(e.target.value.slice(0, MAX_MESSAGE))}
-              placeholder={threadUuid ? 'Reply in this thread…' : live.active ? 'live: just talk…' : conversation.active ? 'conversation on: just talk…' : voice.listening ? 'listening…' : 'Tell Athena…'}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
+              }}
+              onPaste={(e) => {
+                const files = imageFiles(e.clipboardData);
+                if (files.length && !isKid) { e.preventDefault(); addImages(files); }
+              }}
+              placeholder={imageDraft.mode ? 'Describe the image…' : imageDraft.images.length ? 'Ask about it, or say what to change…' : threadUuid ? 'Reply in this thread…' : live.active ? 'live: just talk…' : conversation.active ? 'conversation on: just talk…' : voice.listening ? 'listening…' : 'Tell Athena…'}
               autoComplete="off"
-              className={`h-12 w-full rounded-full bg-white/5 pl-4 text-base outline-none placeholder:opacity-40 focus:bg-white/10 ${
+              className={`block min-h-12 w-full resize-none rounded-[24px] bg-white/5 py-3 text-base leading-6 outline-none placeholder:opacity-40 focus:bg-white/10 ${isKid ? 'pl-4' : 'pl-12'} ${
                 foldedCards.length ? 'pr-16' : 'pr-4'
               }`}
             />
@@ -992,7 +1093,7 @@ export function CompanionConsole() {
               </button>
             )}
           </div>
-          <button type="submit" disabled={!draft.trim()} className="h-12 shrink-0 rounded-full bg-emerald-500/80 px-5 font-semibold text-black active:scale-95 disabled:opacity-30">
+          <button type="submit" disabled={!canSend} className="h-12 shrink-0 rounded-full bg-emerald-500/80 px-5 font-semibold text-black active:scale-95 disabled:opacity-30">
             Send
           </button>
         </form>
@@ -1016,6 +1117,7 @@ export function CompanionConsole() {
             </button>}
           </div>
         )}
+        {sendError && <p role="alert" className="px-4 pb-2 text-center text-xs text-red-300">{sendError}</p>}
         {voice.error && <p className="px-4 pb-2 text-center text-xs text-red-300">{voice.error}</p>}
         {conversation.error && <p className="px-4 pb-2 text-center text-xs text-red-300">{conversation.error}</p>}
         {live.error && <p className="px-4 pb-2 text-center text-xs text-red-300">{live.error}</p>}
@@ -1113,6 +1215,16 @@ export function CompanionConsole() {
       {briefing && <Drawer eyebrow="Athena" title="Your daily briefing" onClose={() => setBriefing(false)}><Dashboard compact firstName={firstName} onAsk={askAthena} onPanel={(p, options) => { setBriefing(false); openPanel(p, options); }} onExpand={() => { setBriefing(false); navigateDashboard('Dashboard'); }} /></Drawer>}
 
       {panel === 'memory' && <MemoryPanel onClose={() => setPanel(null)} />}
+      {panel === 'images' && <ImageLibrary onClose={() => setPanel(null)} onOpen={setOpenImage} removed={deletedImages} />}
+      {openImage && (
+        <ImageViewer
+          image={openImage}
+          onClose={() => setOpenImage(null)}
+          onUse={(image, url) => { setPanel(null); navigate('/chat'); imageDraft.reuse(image, url); window.setTimeout(() => inputRef.current?.focus(), 0); }}
+          onEdit={async (text, edit) => { await sendEdit(text, edit); setPanel(null); navigate('/chat'); }}
+          onDeleted={(uuid) => setDeletedImages((all) => new Set(all).add(uuid))}
+        />
+      )}
       {panel === 'photo' && <PhotoMemory onClose={() => setPanel(null)} onTalkAbout={talkAboutPhoto} />}
       {panel === 'camera' && <CameraPanel sight={sight} onClose={() => setPanel(null)} onTalkAbout={talkAboutScene} />}
       {panel === 'brain' && <BrainPanel onClose={() => setPanel(null)} onOpenModels={() => { setPanel(null); navigateDashboard('Models'); }} />}

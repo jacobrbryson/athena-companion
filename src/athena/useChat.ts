@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { AthenaAction } from '../api/companion';
+import type { ChatImage, ImageMode } from '../api/chatImages';
 import { localTimezone, wsUrl } from '../config';
 import { isIdle, useIdle, useStayAwake } from './idle';
 
@@ -36,6 +37,8 @@ export interface Message {
   action_uuid?: string;
   action?: AthenaAction;
   thread_root_only?: boolean;
+  /** Images they attached, or that she made (some may still be in the works). */
+  images?: ChatImage[];
   /**
    * A song she sings after saying `text`. Live socket replies only; the
    * stored message holds both, so history shows the song as plain text.
@@ -66,6 +69,12 @@ export interface CompanionContext {
 export interface SendOptions {
   companion?: Partial<CompanionContext>;
   replyTo?: string;
+  /** Uploaded images to attach. */
+  images?: string[];
+  /** Make an image from this message, like so. */
+  imageMode?: ImageMode;
+  /** Change only the painted part of an image already here. */
+  imageEdit?: { image: string; mask: string };
 }
 
 export interface ChatOptions {
@@ -574,12 +583,15 @@ export function useChat(profileUuid: string, options?: ChatOptions): ChatState {
     async (text: string, opts?: SendOptions) => {
       const session = sessionRef.current;
       const trimmed = text.trim();
-      if (!session || !trimmed) return;
+      if (!session || (!trimmed && !opts?.images?.length)) return;
 
       const body: Record<string, unknown> = {
         text: trimmed,
         sessionId: session,
         ...(opts?.replyTo ? { replyTo: opts.replyTo } : {}),
+        ...(opts?.images?.length ? { images: opts.images } : {}),
+        ...(opts?.imageMode ? { imageMode: opts.imageMode } : {}),
+        ...(opts?.imageEdit ? { imageEdit: opts.imageEdit } : {}),
         // Surface + timezone: lets Athena keep replies speakable when driving
         // and read "yesterday" in the person's local day during recall.
         // `filler`: ask for the "let me check…" line in the reply to this
@@ -616,6 +628,7 @@ export function useChat(profileUuid: string, options?: ChatOptions): ChatState {
               text: message.text,
               created_at: message.created_at,
               reply_to_uuid: message.reply_to_uuid,
+              images: message.images,
             };
             // Registered as seen so the polling fallback can't re-append it.
             seenRef.current.add(echoed.uuid);
