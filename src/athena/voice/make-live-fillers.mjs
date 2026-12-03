@@ -17,7 +17,10 @@ const RATE = 24000;
 
 /** key → what she may say. Keys are look_up sources, plus hmm / look / act / still. */
 const LINES = {
-  hmm: ['Hmm.', 'Let me think.', 'One sec.'],
+  // Just "Hmm." (owner, 2026-12-02): it plays ~1.8 s into a pause, which is
+  // when most replies start, so a longer line got cut ("One se…"). "One sec"
+  // is kept for when a delay is known: a lookup or an action.
+  hmm: ['Hmm.'],
   look: ['Let me look that up.', 'Just a moment.', 'One sec, let me check.'],
   calendar: ["I'll check your calendar.", 'Let me look at your calendar.'],
   email: ["I'll check your email.", 'Let me look through your inbox.'],
