@@ -177,20 +177,30 @@ export function Ring({ value, max, color, size = 104, stroke = 9, children }: { 
 }
 
 /**
- * Concentric rings, outermost first: each one a share of its target. A missing
- * target leaves only the track. Children sit in the middle. Shared by the
- * Today's Food sidebar and the briefing's Nutrition tile.
+ * Ring order, outermost first: the largest total outside, the smallest in the
+ * middle. The total is the target, or what's logged when there's no target, so
+ * the order holds steady through the day instead of shuffling as food goes in.
  */
-export function MacroRings({ rings, size = 64, stroke = 5, gap = 3, children }: { rings: { color: string; share: number }[]; size?: number; stroke?: number; gap?: number; children?: ReactNode }) {
+export const outsideIn = <T extends { total: number }>(rings: readonly T[]) => [...rings].sort((a, b) => b.total - a.total);
+
+/**
+ * Concentric rings, outermost first (see outsideIn): each one a share of its
+ * target. A missing target leaves only the track. Children sit in the middle.
+ * Shared by the Today's Food sidebar and the briefing's Nutrition tile. When a
+ * share changes — a food just saved — the arc grows to it over 1.5 s.
+ */
+export function MacroRings({ rings, size = 64, stroke = 5, gap = 3, children }: { rings: { key?: string; color: string; share: number }[]; size?: number; stroke?: number; gap?: number; children?: ReactNode }) {
   const mid = size / 2;
   const svg = <svg className="dh-macro-rings" viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden="true">
     {rings.map((ring, i) => {
       const r = mid - stroke / 2 - i * (stroke + gap);
       const c = 2 * Math.PI * r;
-      return <g key={i}>
+      // The arc is always drawn (hidden at zero) so its first growth animates too.
+      return <g key={ring.key ?? i}>
         <circle cx={mid} cy={mid} r={r} stroke="#1c3442" strokeWidth={stroke} fill="none" />
-        {ring.share > 0 && <circle cx={mid} cy={mid} r={r} stroke={ring.color} strokeWidth={stroke} fill="none" strokeLinecap="round"
-          strokeDasharray={`${Math.min(1, ring.share) * c} ${c}`} transform={`rotate(-90 ${mid} ${mid})`} style={{ filter: `drop-shadow(0 0 4px ${ring.color}88)` }} />}
+        <circle className="dh-macro-arc" cx={mid} cy={mid} r={r} stroke={ring.color} strokeWidth={stroke} fill="none" strokeLinecap="round"
+          transform={`rotate(-90 ${mid} ${mid})`}
+          style={{ strokeDasharray: `${Math.max(0, Math.min(1, ring.share)) * c} ${c}`, opacity: ring.share > 0 ? 1 : 0, filter: `drop-shadow(0 0 4px ${ring.color}88)` }} />
       </g>;
     })}
   </svg>;
@@ -779,12 +789,12 @@ function FoodLog({ food, targets, open, date: startOn, inline, onClose, onChange
   const t = shown?.totals;
   const title = isToday ? 'Today’s Food' : 'Food Log';
   const shortDay = noon(date).toLocaleDateString(undefined, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
-  const macros = MACROS.map(m => {
+  const macros = outsideIn(MACROS.map(m => {
     const v = Math.round(t?.[m.key] ?? 0);
     const goal = targets?.[m.target] ?? null;
     const unit = m.unit || '';
-    return { ...m, share: goal ? v / goal : 0, text: goal ? `${v.toLocaleString()} / ${goal.toLocaleString()}${unit} (${Math.round((v / goal) * 100)}%)` : `${v.toLocaleString()}${unit || ' cal'}` };
-  });
+    return { ...m, total: goal ?? v, share: goal ? v / goal : 0, text: goal ? `${v.toLocaleString()} / ${goal.toLocaleString()}${unit} (${Math.round((v / goal) * 100)}%)` : `${v.toLocaleString()}${unit || ' cal'}` };
+  }));
   const body = <>
     <div className="hp-day-nav">
       <button type="button" aria-label="Previous day" disabled={!!busy || loadingDay} onClick={() => go(-1)}><Icon name="chevronLeft" /></button>

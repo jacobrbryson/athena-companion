@@ -344,6 +344,9 @@ em.hp-tone-idle { color: var(--hp-dim); } .hp-tone-dot.hp-tone-idle { background
 .hp-food-drawer .hp-day-nav button .hp-icon { width: 15px; height: 15px; }
 
 .hp-food-summary { display: flex; align-items: center; gap: 18px; padding: 12px 20px 12px 28px; border: 1px solid #1f4a60; border-radius: 10px; background: #06192699; }
+/* MacroRings: a new total grows (or shrinks) the arc over 1.5 s instead of jumping. */
+.dh-macro-arc { transition: stroke-dasharray 1.5s cubic-bezier(.22, .61, .36, 1); }
+@media (prefers-reduced-motion: reduce) { .dh-macro-arc { transition: none; } }
 .hp-rings-stack { position: relative; flex: none; }
 .hp-rings-stack > .dh-macro-rings { width: 100%; height: 100%; }
 .hp-rings-stack > div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.1; }

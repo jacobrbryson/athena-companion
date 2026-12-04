@@ -3,7 +3,7 @@ import { dashboardApi, dreamsApi, type CommunityWeather, type Dream, type Weathe
 import { healthPlanApi, localDay, type HealthPlan, type NutritionDay, type NutritionTargets, type NutritionTotals } from '../api/healthPlan';
 import { propertyGuardianApi, type GuardianOverview } from '../api/propertyGuardian';
 import { DashboardIcon } from './icons';
-import { MacroRings } from './HealthPage';
+import { MacroRings, outsideIn } from './HealthPage';
 import { DASHBOARD_REFRESH_EVENT } from '../athena/useChat';
 import { freshness, type HomeUpdate } from './livingHome';
 import './home.css';
@@ -180,7 +180,7 @@ export function useHomeExtras(enabled: boolean) {
   return { plan, weather, outlook, dreams, guardian, setNutrition };
 }
 
-/** The rings, outermost first. Calories is the tile's number, so it has no ring. */
+/** The macros with a ring. Calories is the tile's number, so it has none; outsideIn sets the order. */
 const RING_ORDER: (keyof NutritionTotals)[] = ['carbs_g', 'protein_g', 'fat_g'];
 
 /**
@@ -193,11 +193,11 @@ export function NutritionStat({ food, targets, macros, loading, onClick }: {
   macros: readonly { key: keyof NutritionTotals; target: keyof NutritionTargets; label: string; unit: string; color: string }[];
 }) {
   const totals = food?.totals;
-  const rows = RING_ORDER.map(key => macros.find(m => m.key === key)).filter(m => !!m).map(m => {
+  const rows = outsideIn(RING_ORDER.map(key => macros.find(m => m.key === key)).filter(m => !!m).map(m => {
     const v = Math.round(totals?.[m.key] ?? 0);
     const t = targets?.[m.target] ?? null;
-    return { ...m, share: t ? v / t : 0, text: t ? `${v.toLocaleString()} / ${t.toLocaleString()} g` : `${v.toLocaleString()} g` };
-  });
+    return { ...m, total: t ?? v, share: t ? v / t : 0, text: t ? `${v.toLocaleString()} / ${t.toLocaleString()} g` : `${v.toLocaleString()} g` };
+  }));
   const value = totals ? `${Math.round(totals.calories).toLocaleString()} cal` : '—';
   const goal = food && targets?.calories ? `${targets.calories.toLocaleString()} cal` : null;
   const note = !food ? (loading ? 'Loading…' : 'Unavailable') : goal ? `Target: ${goal}` : 'No calorie target';
@@ -209,7 +209,7 @@ export function NutritionStat({ food, targets, macros, loading, onClick }: {
         <title>Target</title><path d="M3.5 14.5V2h9v6h-9" /><path fill="currentColor" stroke="none" d="M3.5 2h3v3h-3zM9.5 2h3v3h-3zM6.5 5h3v3h-3z" />
       </svg>{goal}</> : note}
     aside={food ? <span className="dh-nutrition" title={rows.map(r => `${r.label} ${r.text}`).join(' · ')}>
-      <MacroRings rings={rows.map(r => ({ color: r.color, share: r.share }))} />
+      <MacroRings rings={rows.map(r => ({ key: r.key, color: r.color, share: r.share }))} />
       <span className="dh-nutrition-legend">{rows.map(r => <span key={r.key}>
         <i style={{ background: r.color }} /><b>{r.label}</b><span>{r.text}</span>
       </span>)}</span>
