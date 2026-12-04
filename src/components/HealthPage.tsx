@@ -880,7 +880,6 @@ export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | 
   const [draft, setDraft] = useState({
     calories: str(targets?.calories), protein_g: str(targets?.protein_g), carbs_g: str(targets?.carbs_g), fat_g: str(targets?.fat_g),
     water_oz: str(targets?.water_oz), sleep_hours: str(targets?.sleep_hours),
-    low_lb: str(targets?.target_weight_low_kg, kg => String(Math.round(lbOf(kg)))), high_lb: str(targets?.target_weight_high_kg, kg => String(Math.round(lbOf(kg)))),
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -888,11 +887,10 @@ export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError('');
-    const lb = (s: string) => { const n = numOrNull(s); return n == null ? null : Math.round(kgOf(n) * 100) / 100; };
     try {
       onSaved((await healthPlanApi.saveTargets({
         calories: numOrNull(draft.calories), protein_g: numOrNull(draft.protein_g), carbs_g: numOrNull(draft.carbs_g), fat_g: numOrNull(draft.fat_g),
-        water_oz: numOrNull(draft.water_oz), sleep_hours: numOrNull(draft.sleep_hours), target_weight_low_kg: lb(draft.low_lb), target_weight_high_kg: lb(draft.high_lb),
+        water_oz: numOrNull(draft.water_oz), sleep_hours: numOrNull(draft.sleep_hours),
       })).targets);
       setBusy(false);
     } catch (err) { setError((err as Error).message || 'Couldn’t save those.'); setBusy(false); }
@@ -905,45 +903,59 @@ export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | 
       <label>Fat g<input inputMode="numeric" value={draft.fat_g} onChange={set('fat_g')} /></label>
       <label>Water oz<input inputMode="numeric" value={draft.water_oz} onChange={set('water_oz')} /></label>
       <label>Sleep hours<input inputMode="decimal" value={draft.sleep_hours} onChange={set('sleep_hours')} /></label>
-      <label>Target weight from (lb)<input inputMode="decimal" value={draft.low_lb} onChange={set('low_lb')} /></label>
-      <label>to (lb)<input inputMode="decimal" value={draft.high_lb} onChange={set('high_lb')} /></label>
-      <p className="health-modal-hint hp-span">Leave any blank to have no target for it.</p>
+      <p className="health-modal-hint hp-span">Leave any blank to have no target for it. Weight, body fat and lean mass goals are under Progress on the Health page → Edit targets.</p>
       {error && <p className="hp-error hp-span" role="status">{error}</p>}
       <div className="hp-span hp-form-actions"><button type="submit" className="dashboard-chat-cta" disabled={busy}>{busy ? 'Saving…' : 'Save targets'} <span>↗</span></button></div>
     </form>
   );
 }
 
-/** Target weight, body fat and lean mass: the Progress card's Edit targets. Saves only these, so the daily targets stay as they are. */
+/**
+ * Target weight, body fat and lean mass: the Progress card's Edit targets.
+ * Each is a start and a goal, so progress has a direction; a start left blank
+ * is today's reading. Saves only these, so the daily targets stay as they are.
+ */
 function BodyTargetsEditor({ targets, weighIns, onClose, onSaved }: { targets: NutritionTargets | null; weighIns: WeighIn[]; onClose: () => void; onSaved: (t: NutritionTargets) => void }) {
   const lbStr = (kg: number | null | undefined) => (kg == null ? '' : String(Math.round(lbOf(kg) * 10) / 10));
+  const pctStr = (v: number | null | undefined) => (v == null ? '' : String(v));
   const [draft, setDraft] = useState({
-    low_lb: lbStr(targets?.target_weight_low_kg), high_lb: lbStr(targets?.target_weight_high_kg),
-    fat: targets?.target_body_fat_percent == null ? '' : String(targets.target_body_fat_percent), lean_lb: lbStr(targets?.target_lean_mass_kg),
+    weight: lbStr(targets?.target_weight_kg), weight_start: lbStr(targets?.start_weight_kg),
+    fat: pctStr(targets?.target_body_fat_percent), fat_start: pctStr(targets?.start_body_fat_percent),
+    lean: lbStr(targets?.target_lean_mass_kg), lean_start: lbStr(targets?.start_lean_mass_kg),
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof draft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft(d => ({ ...d, [k]: e.target.value }));
   const latest = weighIns[0];
-  const now = (v: number | null | undefined, unit: string) => (v == null ? undefined : `Now ${unit === '%' ? v.toFixed(1) : lbOf(v).toFixed(1)} ${unit}`);
+  const nowLb = (kg: number | null | undefined) => (kg == null ? null : Math.round(lbOf(kg) * 10) / 10);
+  const now = { weight: nowLb(latest?.weight_kg), fat: latest?.body_fat_percent ?? null, lean: nowLb(latest?.fat_free_mass_kg) };
+  const hint = (v: number | null, unit: string) => (v == null ? 'Optional' : `Now ${v.toFixed(1)} ${unit}`);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError('');
-    const kg = (s: string) => { const n = numOrNull(s); return n == null ? null : Math.round(kgOf(n) * 100) / 100; };
+    const kg = (n: number | null) => (n == null ? null : Math.round(kgOf(n) * 100) / 100);
+    // No goal, no start; a goal with a blank start starts from today's reading.
+    const pair = (goal: string, start: string, today: number | null) => { const g = numOrNull(goal); return g == null ? [null, null] : [g, numOrNull(start) ?? today]; };
+    const [w, ws] = pair(draft.weight, draft.weight_start, now.weight);
+    const [f, fs] = pair(draft.fat, draft.fat_start, now.fat);
+    const [l, ls] = pair(draft.lean, draft.lean_start, now.lean);
     try {
       onSaved((await healthPlanApi.saveTargets({
-        target_weight_low_kg: kg(draft.low_lb), target_weight_high_kg: kg(draft.high_lb),
-        target_body_fat_percent: numOrNull(draft.fat), target_lean_mass_kg: kg(draft.lean_lb),
+        target_weight_kg: kg(w), start_weight_kg: kg(ws),
+        target_body_fat_percent: f, start_body_fat_percent: fs == null ? null : Math.round(fs * 10) / 10,
+        target_lean_mass_kg: kg(l), start_lean_mass_kg: kg(ls),
       })).targets);
     } catch (err) { setError((err as Error).message || 'Couldn’t save those.'); setBusy(false); }
   };
   return <Modal title="Body targets" eyebrow="PROGRESS · WHERE YOU’RE HEADING" onClose={onClose}>
     <form className="hp-form" onSubmit={save}>
-      <label>Target weight from (lb)<input inputMode="decimal" value={draft.low_lb} onChange={set('low_lb')} placeholder={now(latest?.weight_kg, 'lb')} /></label>
-      <label>to (lb)<input inputMode="decimal" value={draft.high_lb} onChange={set('high_lb')} placeholder="Optional" /></label>
-      <label>Target body fat (%)<input inputMode="decimal" value={draft.fat} onChange={set('fat')} placeholder={now(latest?.body_fat_percent, '%')} /></label>
-      <label>Target lean mass (lb)<input inputMode="decimal" value={draft.lean_lb} onChange={set('lean_lb')} placeholder={now(latest?.fat_free_mass_kg, 'lb')} /></label>
-      <p className="health-modal-hint hp-span">Progress is measured from your earliest weigh-in in the last 90 days. Leave any blank to have no target for it; one weight is enough, a range is fine too.</p>
+      <label>Weight goal (lb)<input inputMode="decimal" value={draft.weight} onChange={set('weight')} placeholder="Optional" /></label>
+      <label>Starting from (lb)<input inputMode="decimal" value={draft.weight_start} onChange={set('weight_start')} placeholder={hint(now.weight, 'lb')} /></label>
+      <label>Body fat goal (%)<input inputMode="decimal" value={draft.fat} onChange={set('fat')} placeholder="Optional" /></label>
+      <label>Starting from (%)<input inputMode="decimal" value={draft.fat_start} onChange={set('fat_start')} placeholder={hint(now.fat, '%')} /></label>
+      <label>Lean mass goal (lb)<input inputMode="decimal" value={draft.lean} onChange={set('lean')} placeholder="Optional" /></label>
+      <label>Starting from (lb)<input inputMode="decimal" value={draft.lean_start} onChange={set('lean_start')} placeholder={hint(now.lean, 'lb')} /></label>
+      <p className="health-modal-hint hp-span">Progress runs from where you started to the goal, up or down. Leave a start blank to begin from today’s reading; leave a goal blank to have no target for it.</p>
       {error && <p className="hp-error hp-span" role="status">{error}</p>}
       <div className="hp-span hp-form-actions"><button type="submit" className="dashboard-chat-cta" disabled={busy}>{busy ? 'Saving…' : 'Save targets'} <span>↗</span></button></div>
     </form>
@@ -951,17 +963,19 @@ function BodyTargetsEditor({ targets, weighIns, onClose, onSaved }: { targets: N
 }
 
 /**
- * How far from where you started (the earliest reading in the window) to the
- * goal — a range counts from its nearer end and anything inside it is there.
+ * How far from the start to the goal, whichever way the goal lies: reached
+ * once a reading gets to the goal from the start's side. Going the wrong way
+ * shows an empty bar.
  */
-function towardGoal(start: number | null, now: number | null, low: number | null, high: number | null = low): { share: number; left: number; reached: boolean } | null {
-  if (now == null || low == null) return null;
-  const hi = high ?? low;
-  if (now >= Math.min(low, hi) && now <= Math.max(low, hi)) return { share: 1, left: 0, reached: true };
-  const goal = Math.abs(now - low) < Math.abs(now - hi) ? low : hi;
-  const left = Math.abs(goal - now);
-  if (start == null || start === goal || Math.sign(goal - start) !== Math.sign(goal - now)) return { share: 0, left, reached: false };
-  return { share: Math.max(0, Math.min(1, (now - start) / (goal - start))), left, reached: false };
+function towardGoal(start: number | null, now: number | null, goal: number | null): { share: number; left: number; reached: boolean } | null {
+  if (now == null || goal == null) return null;
+  if (start == null || Math.abs(goal - start) < 0.05) {
+    const reached = Math.abs(now - goal) < 0.05;
+    return { share: reached ? 1 : 0, left: reached ? 0 : Math.abs(goal - now), reached };
+  }
+  const share = (now - start) / (goal - start);
+  if (share >= 1) return { share: 1, left: 0, reached: true };
+  return { share: Math.max(0, share), left: Math.abs(goal - now), reached: false };
 }
 
 function GoalRow({ label, now, unit, goal, progress, violet }: { label: string; now: number | null; unit: string; goal: string | null; progress: ReturnType<typeof towardGoal>; violet?: boolean }) {
@@ -1067,17 +1081,15 @@ function Progress({ weighIns, workouts, days, targets, weightPlan, bodyNote, onT
       : null;
   const unitNote = tab === 'strength' ? `lifting, minutes per ${days <= 7 ? 'day' : 'week'}` : tab === 'cardio' ? `cardio, minutes per ${days <= 7 ? 'day' : 'week'}` : null;
   const lean = latest?.fat_free_mass_kg != null ? lbOf(latest.fat_free_mass_kg) : null;
-  const lowLb = targets?.target_weight_low_kg != null ? lbOf(targets.target_weight_low_kg) : null;
-  const highLb = targets?.target_weight_high_kg != null ? lbOf(targets.target_weight_high_kg) : null;
+  const weightGoal = targets?.target_weight_kg != null ? lbOf(targets.target_weight_kg) : null;
   const weightNow = latest ? lbOf(latest.weight_kg) : null;
   const fatNow = latest?.body_fat_percent ?? null;
   const fatGoal = targets?.target_body_fat_percent ?? null;
   const leanGoal = targets?.target_lean_mass_kg != null ? lbOf(targets.target_lean_mass_kg) : null;
-  // Each goal counts from the earliest reading of it in the window.
-  const earliest = (pick: (w: WeighIn) => number | null | undefined) => { for (let i = weighIns.length - 1; i >= 0; i--) { const v = pick(weighIns[i]); if (v != null) return v; } return null; };
-  const startLb = weighIns.length ? lbOf(weighIns[weighIns.length - 1].weight_kg) : null;
-  const startFat = earliest(w => w.body_fat_percent);
-  const startLean = earliest(w => (w.fat_free_mass_kg != null ? lbOf(w.fat_free_mass_kg) : null));
+  // Each goal counts from the start saved with it (today's reading when it was set).
+  const startLb = targets?.start_weight_kg != null ? lbOf(targets.start_weight_kg) : null;
+  const startFat = targets?.start_body_fat_percent ?? null;
+  const startLean = targets?.start_lean_mass_kg != null ? lbOf(targets.start_lean_mass_kg) : null;
   const round = (n: number) => (Math.round(n * 10) / 10).toString();
   const oldestOnRecord = weighIns.length ? Math.round((Date.now() - Date.parse(weighIns[weighIns.length - 1].at)) / DAY) : 0;
 
@@ -1097,7 +1109,7 @@ function Progress({ weighIns, workouts, days, targets, weightPlan, bodyNote, onT
         {(tab === 'weight' || tab === 'fat') && days > oldestOnRecord + 7 && weighIns.length > 0 && <p className="hp-footnote">Scale history on record reaches back {oldestOnRecord} days.</p>}
       </div>
       <aside className="hp-progress-side">
-        <GoalRow label="Weight" now={weightNow} unit="lb" violet goal={lowLb != null ? `${round(lowLb)}${highLb != null && round(highLb) !== round(lowLb) ? `–${round(highLb)}` : ''} lb` : null} progress={towardGoal(startLb, weightNow, lowLb, highLb)} />
+        <GoalRow label="Weight" now={weightNow} unit="lb" violet goal={weightGoal != null ? `${round(weightGoal)} lb` : null} progress={towardGoal(startLb, weightNow, weightGoal)} />
         <GoalRow label="Body Fat" now={fatNow} unit="%" goal={fatGoal != null ? `${round(fatGoal)} %` : null} progress={towardGoal(startFat, fatNow, fatGoal)} />
         <GoalRow label="Lean Mass" now={lean} unit="lb" goal={leanGoal != null ? `${round(leanGoal)} lb` : null} progress={towardGoal(startLean, lean, leanGoal)} />
       </aside>

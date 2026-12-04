@@ -1118,7 +1118,7 @@ function mockPlanState(): MockPlanState {
       ],
     },
     marks: { [`ses-0:${planMonday(today)}`]: 'done' },
-    targets: { calories: 2900, protein_g: 185, carbs_g: 350, fat_g: 80, water_oz: 100, sleep_hours: 8.5, target_weight_low_kg: 88.45, target_weight_high_kg: 90.72, target_body_fat_percent: 14, target_lean_mass_kg: 78 },
+    targets: { calories: 2900, protein_g: 185, carbs_g: 350, fat_g: 80, water_oz: 100, sleep_hours: 8.5, target_weight_kg: 79, start_weight_kg: 84, target_body_fat_percent: 14, start_body_fat_percent: 17, target_lean_mass_kg: 70, start_lean_mass_kg: 68 },
     entries: [
       { uuid: 'food-1', eaten_on: today, label: 'Eggs, oats and berries', calories: 640, protein_g: 42, carbs_g: 78, fat_g: 20, water_oz: 16, created_at: at(7) },
       { uuid: 'food-2', eaten_on: today, label: 'Chicken rice bowl', calories: 780, protein_g: 56, carbs_g: 96, fat_g: 24, water_oz: 24, created_at: at(12) },
