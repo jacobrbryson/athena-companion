@@ -1118,7 +1118,7 @@ function mockPlanState(): MockPlanState {
       ],
     },
     marks: { [`ses-0:${planMonday(today)}`]: 'done' },
-    targets: { calories: 2900, protein_g: 185, carbs_g: 350, fat_g: 80, water_oz: 100, sleep_hours: 8.5, target_weight_low_kg: 88.45, target_weight_high_kg: 90.72 },
+    targets: { calories: 2900, protein_g: 185, carbs_g: 350, fat_g: 80, water_oz: 100, sleep_hours: 8.5, target_weight_low_kg: 88.45, target_weight_high_kg: 90.72, target_body_fat_percent: 14, target_lean_mass_kg: 78 },
     entries: [
       { uuid: 'food-1', eaten_on: today, label: 'Eggs, oats and berries', calories: 640, protein_g: 42, carbs_g: 78, fat_g: 20, water_oz: 16, created_at: at(7) },
       { uuid: 'food-2', eaten_on: today, label: 'Chicken rice bowl', calories: 780, protein_g: 56, carbs_g: 96, fat_g: 24, water_oz: 24, created_at: at(12) },
@@ -1603,7 +1603,7 @@ async function route(method: string, path: string, body?: any): Promise<any> {
       savePlan(state);
       return { program: mockProgram(state, today) };
     }
-    if (p === '/api/v1/dashboard/health/targets') { state.targets = { ...body }; savePlan(state); return { targets: state.targets }; }
+    if (p === '/api/v1/dashboard/health/targets') { state.targets = { ...state.targets, ...body }; savePlan(state); return { targets: state.targets }; }
     const food = (b: any) => ({ label: b.label || 'Water', calories: b.calories ?? null, protein_g: b.protein_g ?? null, carbs_g: b.carbs_g ?? null, fat_g: b.fat_g ?? null, water_oz: b.water_oz ?? null, serving: b.serving ?? null, barcode: b.barcode ?? null });
     const star = (b: any) => {
       const favs = (state.favorites ||= []).filter(f => f.label.toLowerCase() !== String(b.label).toLowerCase());

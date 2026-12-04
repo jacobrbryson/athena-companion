@@ -28,6 +28,8 @@ export interface NutritionTargets {
   calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null;
   water_oz: number | null; sleep_hours: number | null;
   target_weight_low_kg: number | null; target_weight_high_kg: number | null;
+  /** Body-composition goals, shown as progress under Progress. Absent on a server without migration 0132. */
+  target_body_fat_percent?: number | null; target_lean_mass_kg?: number | null;
 }
 export interface NutritionTotals { calories: number; protein_g: number; carbs_g: number; fat_g: number; water_oz: number }
 /** How an entry arrived: typed, estimated from a photo, a barcode lookup, a starred favorite, told to Athena in words. */

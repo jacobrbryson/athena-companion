@@ -138,7 +138,7 @@
 .hp-lf-head small { display: block; margin-top: 3px; color: var(--lf-sub); font-size: 13px; }
 .hp-lf-badge { display: grid; place-items: center; flex: 0 0 50px; height: 50px; border: 1.5px solid var(--lf-cyan); border-radius: 12px; background: #0b2a3a; color: var(--lf-cyan); box-shadow: 0 0 12px #3ddcf544, inset 0 0 14px #3ddcf522; }
 .hp-lf-badge .hp-icon { width: 26px; height: 26px; stroke-width: 1.7; }
-.hp-lf-close { display: grid; place-items: center; flex: 0 0 34px; height: 34px; align-self: flex-start; border: 1px solid #5c7f90; border-radius: 50%; color: #fff; background: #04111acc; }
+.hp-lf-close { display: grid; place-items: center; flex: 0 0 34px; height: 34px; align-self: center; border: 1px solid #5c7f90; border-radius: 50%; color: #fff; background: #04111acc; }
 .hp-lf-close .hp-icon { width: 15px; height: 15px; }
 .hp-lf-close:hover { border-color: var(--lf-cyan); color: var(--lf-cyan); }
 
@@ -214,6 +214,8 @@
 .hp-progress-side { display: grid; align-content: start; gap: 18px; padding: 12px 0 0; }
 .hp-progress-side small { color: #d0deeb; font-size: 13px; }
 .hp-progress-side strong { display: block; font-size: 20px; font-weight: 600; }
+.hp-goal-note { display: block; margin-top: 5px; color: #8fadbe; font-size: 12px; }
+.hp-goal-note b { font-weight: 600; color: #33e0a1; }
 
 /* Wellness */
 .hp-wellness li button { display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 2px; text-align: left; border-bottom: 1px solid #18304a; }
@@ -328,7 +330,7 @@ em.hp-tone-idle { color: var(--hp-dim); } .hp-tone-dot.hp-tone-idle { background
 .hp-food-drawer .fme-head h2 { margin-top: 2px; font-size: 21px; }
 .hp-food-drawer .fme-badge { flex-basis: 48px; height: 48px; border-radius: 10px; }
 .hp-food-drawer .fme-badge .hp-icon { width: 26px; height: 26px; }
-.hp-food-drawer .fme-close { flex-basis: 34px; height: 34px; }
+.hp-food-drawer .fme-close { flex-basis: 34px; height: 34px; align-self: center; }
 .hp-food-drawer .fme-close .hp-icon { width: 15px; height: 15px; }
 .fme-scroll.hp-food-scroll { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px 0; overflow: hidden; }
 .hp-food-scroll > * { flex: none; }
