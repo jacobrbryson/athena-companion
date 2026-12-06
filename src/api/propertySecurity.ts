@@ -34,6 +34,17 @@ export type SightingRule = { id: string; subjectId: string | null; subjectName: 
 export type TeachResult = { subjectId: string; name: string; created: boolean; photoAdded: boolean; photoNote: string | null; renamed: number };
 export type TeachBody = { subjectId?: string; newSubject?: { name: string; kind?: SubjectKind; description?: string }; alsoIds?: string[] };
 export type SightingsOverview = { subjects: SightingSubject[]; people: { id: string; name: string; hasPhoto: boolean }[]; zones: CameraZone[]; rules: SightingRule[]; sightings: Sighting[]; page: number; pages: number; total: number; retentionDays: number };
+/** One frame offered for labelling, with what today's model logged for it. */
+export type EvalFrame = { id: string; camera: string | null; seenAt: string; stratum: 'unknown' | 'named' | 'no-person'; rows: { label: string; kind: SightingKind; subjectId: string | null; confidence: number | null; where: string | null }[] };
+export type EvalProgress = { labelled: number; target: number };
+type KindScore = { present: number; named: number; correct: number; wrong: number; recall: number | null; wrongNameRate: number | null };
+/** How right a recognizer was on the owner's labelled frames (core_api services/sightingsEval.js). */
+export type EvalScore = {
+  frames: number;
+  byKind: Record<SubjectKind, KindScore>;
+  people: { strangers: number; falseStrangers: number; falseStrangerRate: number | null; unsure: number; outsiders: number; outsidersFlagged: number; outsiderFlagRate: number | null; unclear: number; missedPeople: number; phantomPeople: number };
+};
+export type EvalTruth = { subjects: string[]; outsiders: number; unclear: number };
 const base = '/api/v1/projects/property/security';
 export const propertySecurityApi = {
   status: () => api.get<SecurityStatus>(base),
@@ -57,4 +68,9 @@ export const propertySecurityApi = {
   createRule: (body: { subjectId?: string; label?: 'stranger' | 'strange car' | 'package'; deviceSerial?: string; zone?: string }) => api.post<{ id: string }>(`${base}/rules`, body),
   setRuleEnabled: (id: string, enabled: boolean) => api.patch<void>(`${base}/rules/${encodeURIComponent(id)}`, { enabled }),
   removeRule: (id: string) => api.del<void>(`${base}/rules/${encodeURIComponent(id)}`),
+  evalScore: () => api.get<{ baseline: EvalScore; progress: EvalProgress }>(`${base}/sightings/eval`),
+  evalNext: (skip: string[] = []) => api.get<{ frame: EvalFrame | null; progress: EvalProgress }>(`${base}/sightings/eval/next?skip=${encodeURIComponent(skip.join(','))}`),
+  evalLabel: (sightingId: string, truth: EvalTruth) => api.post<{ id: string; progress: EvalProgress }>(`${base}/sightings/eval`, { sightingId, ...truth }),
+  evalRemove: (id: string) => api.del<{ progress: EvalProgress }>(`${base}/sightings/eval/${encodeURIComponent(id)}`),
+  evalClear: () => api.del<{ deleted: number }>(`${base}/sightings/eval`),
 };

@@ -172,6 +172,22 @@
 .ps-zone-chips { flex: 1; min-width: 0; }
 .ps-zone-edit { display: flex; flex: 1; gap: 8px; flex-wrap: wrap; }
 .ps-zone-edit input { flex: 1 1 220px; }
+/* Accuracy check (SecuritySightings.tsx Accuracy): label frames, score today's recognition */
+.ps-link { padding: 0; border: 0; background: none; color: #7fdcff; font: inherit; text-decoration: underline; cursor: pointer; }
+.ps-link:focus-visible { outline: 2px solid #67ddff; outline-offset: 2px; }
+.ps-eval-score { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ps-eval-score .ps-stat { padding: 12px; }
+.ps-eval-score .ps-stat strong { font-size: 20px; }
+.ps-eval-score .ps-stat small { white-space: normal; }
+.ps-eval { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: 14px; align-items: start; }
+.ps-eval figure { margin: 0; display: grid; gap: 6px; }
+.ps-eval figure img, .ps-eval figure .ps-thumb-ph { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border: 1px solid var(--ps-line); border-radius: 10px; background: #050d18; }
+.ps-eval figcaption { font-size: 12.5px; color: var(--ps-sub); }
+.ps-eval .ps-teach-actions { grid-column: 1 / -1; }
+.ps-eval-count { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; }
+.ps-eval-count > span { flex: 1; }
+.ps-eval-count strong { min-width: 1.5em; text-align: center; }
+@media (max-width: 720px) { .ps-eval { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .ps-sight-list li { grid-template-columns: auto minmax(0, 1fr) auto; } .ps-sight-list time { grid-column: 2; } .ps-sight > header .ps-chips { margin: 0; } }
 
 /* Guardian (SecurityGuardian.tsx): the nightly sweep, storm umbrella watch and incidents */

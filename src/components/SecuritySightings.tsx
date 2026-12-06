@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
-  propertySecurityApi, type SecurityDevice, type SecurityMedia, type Sighting, type SightingsOverview, type SightingSubject, type SightingKind, type SubjectKind, type TeachResult,
+  propertySecurityApi, type EvalFrame, type EvalProgress, type EvalScore, type SecurityDevice, type SecurityMedia, type Sighting, type SightingsOverview, type SightingSubject, type SightingKind, type SubjectKind, type TeachResult,
 } from '../api/propertySecurity';
 import { Icon, useMediaUrl, type IconName } from './securityShared';
 
 const KIND_ICON: Record<SightingKind, IconName> = { person: 'person', animal: 'paw', vehicle: 'car', package: 'package' };
+/** "unsure" is a person the camera couldn't make out — often family far away or from behind, never called a stranger. */
+const UNSURE = 'unsure';
+const shown = (s: { label: string }) => (s.label === UNSURE ? 'Someone (couldn’t tell who)' : s.label);
 const when = (v: string) => {
   const d = new Date(v);
   const sameDay = d.toDateString() === new Date().toDateString();
@@ -34,7 +37,7 @@ function FrameViewer({ sighting, onClose }: { sighting: Sighting; onClose: () =>
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [onClose]);
-  const title = `${sighting.label} · ${sighting.camera || 'Camera'} · ${when(sighting.seenAt)}`;
+  const title = `${shown(sighting)} · ${sighting.camera || 'Camera'} · ${when(sighting.seenAt)}`;
   return <div className="ps-viewer" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
     <div className="ps-viewer-box" onClick={e => e.stopPropagation()}>
       <header><strong>{title}</strong><button className="ps-btn ps-btn-square" onClick={onClose} aria-label="Close"><Icon name="close" /></button></header>
@@ -103,11 +106,11 @@ function TeachDialog({ sighting, data, onClose, onDone }: { sighting: Sighting; 
       setBusy(false);
     }
   }
-  const title = `Who is this ${sighting.label}?`;
+  const title = sighting.label === UNSURE ? 'Who is this?' : `Who is this ${sighting.label}?`;
   return <div className="ps-viewer" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
     <div className="ps-viewer-box ps-teach-box" onClick={e => e.stopPropagation()}>
       <header><strong>{title}</strong><button className="ps-btn ps-btn-square" onClick={onClose} aria-label="Close"><Icon name="close" /></button></header>
-      {sighting.hasFrame && (src ? <img src={src} alt={`${sighting.label} on ${sighting.camera || 'the camera'} at ${when(sighting.seenAt)}`} /> : <p className="ps-empty">Loading…</p>)}
+      {sighting.hasFrame && (src ? <img src={src} alt={`${shown(sighting)} on ${sighting.camera || 'the camera'} at ${when(sighting.seenAt)}`} /> : <p className="ps-empty">Loading…</p>)}
       <small>{[sighting.camera, sighting.where, when(sighting.seenAt)].filter(Boolean).join(' · ')}</small>
       <form onSubmit={e => void submit(e)}>
         <fieldset className="ps-teach-choice">
@@ -132,7 +135,7 @@ function TeachDialog({ sighting, data, onClose, onDone }: { sighting: Sighting; 
           <p className="ps-sub">Also on {sighting.camera || 'this camera'} around then — tick any that are the same {KIND_WORD[sighting.kind]}:</p>
           {visit.map(v => <label key={v.id} className="ps-radio">
             <input type="checkbox" checked={also.includes(v.id)} onChange={e => setAlso(e.target.checked ? [...also, v.id] : also.filter(x => x !== v.id))} />
-            <span>{v.label} · {when(v.seenAt)}{v.where ? ` · ${v.where}` : ''}</span>
+            <span>{shown(v)} · {when(v.seenAt)}{v.where ? ` · ${v.where}` : ''}</span>
           </label>)}
         </div>}
         {error && <p className="ps-alert" role="alert">{error}</p>}
@@ -152,6 +155,7 @@ function Log({ data, filter, onFilter, onPage, onOpen, onTeach, onAdd, notice }:
         <option value="all">Everyone and everything</option>
         {data.subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         <option value="stranger">Strangers</option>
+        <option value="unsure">People the cameras couldn’t make out</option>
         <option value="package">Packages</option>
       </select>
     </label>
@@ -159,14 +163,14 @@ function Log({ data, filter, onFilter, onPage, onOpen, onTeach, onAdd, notice }:
     {data.sightings.length ? <ul className="ps-sight-list">{data.sightings.map(s => <li key={s.id}>
       <span className={`ps-event-icon is-${s.kind}`}>{data.subjects.find(x => x.id === s.subjectId)?.profilePhotoUrl ? <img src={data.subjects.find(x => x.id === s.subjectId)!.profilePhotoUrl!} alt="" /> : <Icon name={KIND_ICON[s.kind]} />}</span>
       <div>
-        <strong>{s.label}</strong>{s.confidence != null && s.confidence < 0.6 && <em className="ps-tag">not sure</em>}
+        <strong>{shown(s)}</strong>{s.confidence != null && s.confidence < 0.6 && <em className="ps-tag">not sure</em>}
         <small>{[s.camera, s.where, s.zone].filter(Boolean).join(' · ')}</small>
       </div>
       <time dateTime={s.seenAt}>{when(s.seenAt)}</time>
       <span className="ps-sight-actions">
-        {!s.subjectId && s.kind !== 'package' && <button className="ps-btn" onClick={() => onTeach(s)} aria-label={`Name the ${s.label} seen ${when(s.seenAt)}`}>This is…</button>}
+        {!s.subjectId && s.kind !== 'package' && <button className="ps-btn" onClick={() => onTeach(s)} aria-label={`Name the ${shown(s)} seen ${when(s.seenAt)}`}>This is…</button>}
         {s.hasFrame && <button className="ps-btn" onClick={() => onAdd(s)} aria-label={`Add another person or animal to the frame at ${when(s.seenAt)}`}>Add another…</button>}
-        {s.hasFrame && <button className="ps-btn ps-btn-square" onClick={() => onOpen(s)} aria-label={`See the frame for ${s.label} at ${when(s.seenAt)}`}><Icon name="eye" /></button>}
+        {s.hasFrame && <button className="ps-btn ps-btn-square" onClick={() => onOpen(s)} aria-label={`See the frame for ${shown(s)} at ${when(s.seenAt)}`}><Icon name="eye" /></button>}
       </span>
     </li>)}</ul> : <p className="ps-empty">No sightings match this filter yet.</p>}
     {data.total > 10 && <nav className="ps-pages" aria-label="Sighting pages"><button className="ps-btn" disabled={data.page <= 1} onClick={() => onPage(data.page - 1)}>Previous</button><span>Page {data.page} of {data.pages} · {data.total} sightings</span><button className="ps-btn" disabled={data.page >= data.pages} onClick={() => onPage(data.page + 1)}>Next</button></nav>}
@@ -179,7 +183,7 @@ function AddEntityDialog({ sighting, subjects, onClose, onDone }: { sighting: Si
   const [busy, setBusy] = useState(false);
   return <div className="ps-viewer" role="dialog" aria-modal="true" aria-label="Add another person or animal" onClick={onClose}><div className="ps-viewer-box ps-teach-box" onClick={e => e.stopPropagation()}>
     <header><strong>Who else is in this frame?</strong><button className="ps-btn ps-btn-square" onClick={onClose} aria-label="Close"><Icon name="close" /></button></header>
-    <p className="ps-sub">Add a known person, pet, or vehicle visible alongside {sighting.label}. Each gets a separate sighting.</p>
+    <p className="ps-sub">Add a known person, pet, or vehicle visible alongside {shown(sighting)}. Each gets a separate sighting.</p>
     <label className="ps-field"><span>Also seen</span><select value={subjectId} onChange={e => setSubjectId(e.target.value)}>{subjects.map(s => <option key={s.id} value={s.id}>{s.name} · {s.kind}</option>)}</select></label>
     {error && <p className="ps-alert" role="alert">{error}</p>}
     <div className="ps-teach-actions"><button className="ps-btn" onClick={onClose}>Cancel</button><button className="ps-btn" disabled={!subjectId || busy} onClick={() => { setBusy(true); void propertySecurityApi.addSightingEntity(sighting.id, subjectId).then(r => onDone(r.name)).catch(e => { setError((e as Error).message || 'Could not add this sighting.'); setBusy(false); }); }}>{busy ? 'Adding…' : 'Add sighting'}</button></div>
@@ -218,7 +222,7 @@ function Gallery({ data, media, reload }: { data: SightingsOverview; media: Secu
     setAdding({ name: '', kind: adding.kind, description: '' });
   }
   return <>
-    <p className="ps-sub">Name the people, pets and vehicles the cameras should recognise, and add up to three clear photos of each. Anyone not here is logged as “stranger”.</p>
+    <p className="ps-sub">Name the people, pets and vehicles the cameras should recognise, and add up to three clear photos of each. Anyone not here is logged as “stranger” when the camera sees them clearly, or “someone (couldn’t tell who)” when it can’t make them out.</p>
     {error && <p className="ps-alert" role="alert">{error}</p>}
     <ul className="ps-gallery">{data.subjects.map(s => <li key={s.id} className="ps-subject">
       <header>
@@ -265,7 +269,7 @@ function Alerts({ data, cameras, reload }: { data: SightingsOverview; cameras: S
     <h4 className="ps-h4">Alerts to your phone</h4>
     <p className="ps-sub">Sent like Athena’s other alerts: only if alerts are on in your settings, and held until quiet hours end.</p>
     {data.rules.length ? <ul className="ps-rules">{data.rules.map(r => <li key={r.id}>
-      <Icon name="bell" /><span>When <b>{r.subjectName || (r.label === 'stranger' ? 'a stranger' : r.label === 'strange car' ? 'a strange car' : r.label === 'package' ? 'a package' : 'someone')}</b> is {r.label === 'package' ? 'left' : 'seen'} {r.deviceSerial ? <>on <b>{camName(r.deviceSerial)}</b></> : 'on any camera'}{r.zone ? <> in <b>{r.zone}</b></> : ''}</span>
+      <Icon name="bell" /><span>When <b>{r.subjectName || (r.label === 'stranger' ? 'a stranger (or someone the camera couldn’t make out)' : r.label === 'strange car' ? 'a strange car' : r.label === 'package' ? 'a package' : 'someone')}</b> is {r.label === 'package' ? 'left' : 'seen'} {r.deviceSerial ? <>on <b>{camName(r.deviceSerial)}</b></> : 'on any camera'}{r.zone ? <> in <b>{r.zone}</b></> : ''}</span>
       <label className="ps-radio"><input type="checkbox" checked={r.enabled} onChange={e => { const on = e.target.checked; void run(() => propertySecurityApi.setRuleEnabled(r.id, on)); }} />{r.enabled ? 'On' : 'Off'}</label>
       <button className="ps-btn ps-btn-square" aria-label="Remove this alert" onClick={() => void run(() => propertySecurityApi.removeRule(r.id))}><Icon name="trash" /></button>
     </li>)}</ul> : <p className="ps-empty">No alerts yet.</p>}
@@ -301,8 +305,104 @@ function Alerts({ data, cameras, reload }: { data: SightingsOverview; cameras: S
   </>;
 }
 
+const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`);
+
+/** What the frozen baseline scored on the owner's labels, in plain words. */
+function Scoreboard({ score }: { score: EvalScore }) {
+  const p = score.byKind.person;
+  const a = score.byKind.animal;
+  const tiles: [string, string, string][] = [
+    ['Household people named', pct(p.recall), `${p.correct} of ${p.present}`],
+    ['Wrong names', pct(p.wrongNameRate), `${p.wrong} of ${p.named} names given`],
+    ['“Stranger” that was someone known', pct(score.people.falseStrangerRate), `${score.people.falseStrangers} of ${score.people.strangers}`],
+    ['Real outsiders flagged', pct(score.people.outsiderFlagRate), `${score.people.outsidersFlagged} of ${score.people.outsiders}`],
+    ['Pets and vehicles named', pct(a.present + score.byKind.vehicle.present ? (a.correct + score.byKind.vehicle.correct) / (a.present + score.byKind.vehicle.present) : null), `${a.correct + score.byKind.vehicle.correct} of ${a.present + score.byKind.vehicle.present}`],
+    ['People missed or imagined', `${score.people.missedPeople} / ${score.people.phantomPeople}`, 'not reported / not there'],
+  ];
+  return <ul className="ps-eval-score" aria-label="Today’s recognition on your labelled frames">
+    {tiles.map(([label, big, small]) => <li key={label} className="ps-stat"><div><small>{label}</small><strong>{big}</strong><small>{small}</small></div></li>)}
+  </ul>;
+}
+
+/**
+ * The yardstick for the recognition rebuild (docs/architecture/sightings-v2.md,
+ * phase 0): the owner says who was really in a frame, and today's model is
+ * scored against it. Nothing here changes a sighting or an alert.
+ */
+function Accuracy({ subjects }: { subjects: SightingSubject[] }) {
+  const [frame, setFrame] = useState<EvalFrame | null | undefined>(undefined);
+  const [progress, setProgress] = useState<EvalProgress | null>(null);
+  const [score, setScore] = useState<EvalScore | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [outsiders, setOutsiders] = useState(0);
+  const [unclear, setUnclear] = useState(0);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [last, setLast] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const src = useFrameUrl(frame?.id || null);
+  const fail = (e: unknown) => setError((e as Error).message || 'That didn’t work.');
+  const refresh = useCallback(() => propertySecurityApi.evalScore().then(r => { setScore(r.baseline); setProgress(r.progress); }), []);
+  const nextFrame = useCallback((skip: string[]) => propertySecurityApi.evalNext(skip).then(r => {
+    setFrame(r.frame); setProgress(r.progress);
+    // Start from what the model said, so a correct frame is one click.
+    setPicked(r.frame ? [...new Set(r.frame.rows.filter(x => x.subjectId && x.confidence != null).map(x => x.subjectId!))] : []);
+    setOutsiders(0); setUnclear(0);
+  }), []);
+  useEffect(() => { void Promise.all([refresh(), nextFrame([])]).catch(fail); }, [refresh, nextFrame]);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!frame || busy) return;
+    setBusy(true); setError('');
+    try {
+      const r = await propertySecurityApi.evalLabel(frame.id, { subjects: picked, outsiders, unclear });
+      setLast(r.id);
+      await Promise.all([refresh(), nextFrame(skipped)]);
+    } catch (err) { fail(err); }
+    setBusy(false);
+  }
+  const skip = () => { if (!frame) return; const s = [...skipped, frame.id]; setSkipped(s); void nextFrame(s).catch(fail); };
+  const undo = () => { if (!last) return; void propertySecurityApi.evalRemove(last).then(() => { setLast(null); return refresh(); }).catch(fail); };
+  const clearAll = () => {
+    if (!window.confirm('Delete every labelled frame and its kept copy? The score starts over.')) return;
+    void propertySecurityApi.evalClear().then(() => { setLast(null); return refresh(); }).catch(fail);
+  };
+  const counter = (label: string, value: number, set: (n: number) => void) => <span className="ps-eval-count">
+    <span>{label}</span>
+    <button type="button" className="ps-btn ps-btn-square" onClick={() => set(Math.max(0, value - 1))} aria-label={`Fewer: ${label}`}>−</button>
+    <strong aria-live="polite">{value}</strong>
+    <button type="button" className="ps-btn ps-btn-square" onClick={() => set(Math.min(20, value + 1))} aria-label={`More: ${label}`}>+</button>
+  </span>;
+  return <>
+    <p className="ps-sub">Help measure how well the cameras recognise people. For each frame, tick who is really in it. Frames you label are kept until you delete them here, so the new recognition can be scored against the same answers. Nothing you do here changes the log or any alert.</p>
+    {error && <p className="ps-alert" role="alert">{error}</p>}
+    {progress && <p className="ps-sub" role="status"><b>{progress.labelled}</b> of about {progress.target} frames labelled{last && <> · <button className="ps-link" onClick={undo}>Undo the last one</button></>}</p>}
+    {score && score.frames > 0 && <Scoreboard score={score} />}
+    {frame === undefined ? <p className="ps-empty">Loading a frame…</p> : frame === null ? <p className="ps-empty">No more frames to label — every frame in the log is done or skipped.</p> : <form className="ps-eval" onSubmit={e => void save(e)}>
+      <figure>
+        {src ? <img src={src} alt={`Camera frame from ${frame.camera || 'a camera'} at ${when(frame.seenAt)}`} /> : <span className="ps-thumb-ph" />}
+        <figcaption>{frame.camera || 'Camera'} · {when(frame.seenAt)} · the cameras logged: {frame.rows.length ? frame.rows.map(r => `${shown(r)}${r.confidence == null ? ' (added by hand)' : ''}`).join(', ') : 'nothing'}</figcaption>
+      </figure>
+      <fieldset className="ps-teach-choice">
+        <legend>Who is really in this frame?</legend>
+        {(['person', 'animal', 'vehicle'] as const).map(kind => subjects.filter(x => x.kind === kind).map(x => <label key={x.id} className="ps-radio">
+          <input type="checkbox" checked={picked.includes(x.id)} onChange={e => setPicked(e.target.checked ? [...picked, x.id] : picked.filter(y => y !== x.id))} />
+          <span>{x.name}</span>
+        </label>))}
+        {counter('People not in the gallery', outsiders, setOutsiders)}
+        {counter('People even you can’t make out', unclear, setUnclear)}
+      </fieldset>
+      <div className="ps-teach-actions">
+        <button className="ps-btn" type="button" onClick={skip}>Skip</button>
+        <button className="ps-btn ps-btn-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save and next'}</button>
+      </div>
+    </form>}
+    {progress && progress.labelled > 0 && <p className="ps-sub"><button className="ps-link" onClick={clearAll}>Delete all labelled frames</button></p>}
+  </>;
+}
+
 export function SecuritySightings({ enabled, cameras, media }: { enabled: boolean; cameras: SecurityDevice[]; media: SecurityMedia[] }) {
-  const [view, setView] = useState<'log' | 'gallery' | 'alerts'>('log');
+  const [view, setView] = useState<'log' | 'gallery' | 'alerts' | 'accuracy'>('log');
   const [data, setData] = useState<SightingsOverview | null>(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<Sighting | null>(null);
@@ -325,13 +425,14 @@ export function SecuritySightings({ enabled, cameras, media }: { enabled: boolea
       <span className="ps-tile-icon"><Icon name="eye" /></span>
       <div><h3>Sightings</h3><small>Who and what the cameras saw{data ? ` · kept ${data.retentionDays} days` : ''}</small></div>
       <div className="ps-chips" role="group" aria-label="Sightings view">
-        {([['log', 'Log'], ['gallery', 'Gallery'], ['alerts', 'Alerts & zones']] as const).map(([v, l]) =>
+        {([['log', 'Log'], ['gallery', 'Gallery'], ['alerts', 'Alerts & zones'], ['accuracy', 'Accuracy check']] as const).map(([v, l]) =>
           <button key={v} className={view === v ? 'active' : ''} aria-pressed={view === v} onClick={() => setView(v)}>{l}{v === 'gallery' && data ? ` (${data.subjects.length})` : ''}</button>)}
       </div>
     </header>
     {error && !data ? <p className="ps-empty" role="alert">{error}</p> : !data ? <p className="ps-empty">Loading sightings…</p>
       : view === 'log' ? <Log data={data} filter={filter} onFilter={f => { setFilter(f); setPage(1); }} onPage={setPage} onOpen={setOpen} onTeach={s => { setNotice(''); setTeaching(s); }} onAdd={setAddingTo} notice={notice} />
       : view === 'gallery' ? <Gallery data={data} media={media} reload={() => void load()} />
+      : view === 'accuracy' ? <Accuracy subjects={data.subjects} />
       : <Alerts data={data} cameras={cameras} reload={() => void load()} />}
     {open && <FrameViewer sighting={open} onClose={() => setOpen(null)} />}
     {addingTo && <AddEntityDialog sighting={addingTo} subjects={data?.subjects || []} onClose={() => setAddingTo(null)} onDone={name => { setAddingTo(null); setNotice(`${name} added to that frame.`); void load(); }} />}

@@ -2921,13 +2921,31 @@ Sam` };
         { id: 'si-1', label: 'Wynter', kind: 'animal', subjectId: 'sub-wynter', camera: 'Backyard', deviceSerial: 'T8171B', zone: 'inside the fence', where: 'by the back fence', confidence: 0.91, eventKind: 'motion', seenAt: ago(28), hasFrame: true },
         { id: 'si-pkg', label: 'package', kind: 'package', subjectId: null, camera: 'Doorbell', deviceSerial: 'T8213D', zone: null, where: 'brown box on the doormat', confidence: 0.88, eventKind: 'motion', seenAt: ago(90), hasFrame: true },
         { id: 'si-2', label: 'stranger', kind: 'person', subjectId: null, camera: 'Doorbell', deviceSerial: 'T8213D', zone: null, where: 'at the front door', confidence: 0.84, eventKind: 'doorbell', seenAt: ago(95), hasFrame: true },
+        { id: 'si-7', label: 'unsure', kind: 'person', subjectId: null, camera: 'Driveway', deviceSerial: 'T8171D', zone: null, where: 'far up the driveway', confidence: 0.5, eventKind: 'person', seenAt: ago(120), hasFrame: true },
         { id: 'si-3', label: 'deer', kind: 'animal', subjectId: null, camera: 'Backyard', deviceSerial: 'T8171B', zone: 'outside the back fence', where: 'past the tree line', confidence: 0.55, eventKind: 'motion', seenAt: ago(240), hasFrame: true },
         { id: 'si-4', label: 'Red Van', kind: 'vehicle', subjectId: 'sub-van', camera: 'Side Yard', deviceSerial: 'T8171S', zone: null, where: 'on the driveway', confidence: 0.88, eventKind: 'motion', seenAt: ago(300), hasFrame: true },
       ],
     };
+    // The accuracy check: a few frames to label and a score over them.
+    const ev = (st.eval ||= { labelled: [] as any[], frames: ['si-7', 'si-2', 'si-1', 'si-5'] });
+    const evProgress = () => ({ labelled: ev.labelled.length, target: 300 });
+    if (p.endsWith('/sightings/eval/next')) {
+      const skip = (url.searchParams.get('skip') || '').split(',');
+      const id = ev.frames.find((f: string) => !skip.includes(f) && !ev.labelled.some((l: any) => l.sightingId === f));
+      const row = st.sightings.find((x: any) => x.id === id);
+      return { frame: row ? { id, camera: row.camera, seenAt: row.seenAt, stratum: row.subjectId ? 'named' : 'unknown', rows: [{ label: row.label, kind: row.kind, subjectId: row.subjectId, confidence: row.confidence, where: row.where }] } : null, progress: evProgress() };
+    }
+    if (method === 'GET' && p.endsWith('/sightings/eval')) {
+      const n = ev.labelled.length;
+      const kind = { present: n, named: n, correct: Math.max(0, n - 1), wrong: Math.min(n, 1), recall: n ? (n - 1) / n : null, wrongNameRate: n ? 1 / n : null };
+      return { baseline: { frames: n, byKind: { person: kind, animal: kind, vehicle: { present: 0, named: 0, correct: 0, wrong: 0, recall: null, wrongNameRate: null } }, people: { strangers: n, falseStrangers: Math.ceil(n * 0.68), falseStrangerRate: n ? Math.ceil(n * 0.68) / n : null, unsure: 1, outsiders: 1, outsidersFlagged: 1, outsiderFlagRate: 1, unclear: 0, missedPeople: 0, phantomPeople: 1 } }, progress: evProgress() };
+    }
+    if (method === 'POST' && p.endsWith('/sightings/eval')) { const id = crypto.randomUUID(); ev.labelled.push({ id, ...body }); return { id, progress: evProgress() }; }
+    if (method === 'DELETE' && p.endsWith('/sightings/eval')) { const deleted = ev.labelled.length; ev.labelled = []; return { deleted }; }
+    if (method === 'DELETE' && p.includes('/sightings/eval/')) { ev.labelled = ev.labelled.filter((l: any) => l.id !== p.split('/').pop()); return { progress: evProgress() }; }
     if (method === 'GET' && p.endsWith('/sightings')) {
       const filter = url.searchParams.get('filter') || 'all';
-      const rows = st.sightings.filter((s: any) => filter === 'all' || (filter === 'stranger' || filter === 'package' ? s.label === filter : s.subjectId === filter));
+      const rows = st.sightings.filter((s: any) => filter === 'all' || (filter === 'stranger' || filter === 'unsure' || filter === 'package' ? s.label === filter : s.subjectId === filter));
       const pages = Math.max(1, Math.ceil(rows.length / 10));
       const page = Math.min(Math.max(1, Number(url.searchParams.get('page')) || 1), pages);
       return { ...st, people: [], sightings: rows.slice((page - 1) * 10, page * 10), page, pages, total: rows.length, retentionDays: 30 };
