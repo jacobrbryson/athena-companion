@@ -1,5 +1,6 @@
 import { api } from '../api/client';
 import { fillerFor, loadFillers, nextFiller } from './liveFillers';
+import { addUsage, emptyUsage } from './liveUsage';
 
 /**
  * Live conversation: talk with Athena over Gemini Live.
@@ -123,6 +124,11 @@ export class LiveConversation {
   private hmmFor = 0;
   private stillFrom = 0;
   private stillSaid = 0;
+  /** Live's token counts for this conversation, reported once at stop(). */
+  private usage = emptyUsage();
+  private startedAt = 0;
+  private turns = 0;
+  private reported = false;
 
   /**
    * `idleMs`: stop after this long with nobody talking — neither you, nor her,
@@ -133,6 +139,10 @@ export class LiveConversation {
   async start(): Promise<void> {
     this.stopped = false;
     this.ending = false;
+    this.usage = emptyUsage();
+    this.startedAt = performance.now();
+    this.turns = 0;
+    this.reported = false;
     this.lastActivity = performance.now();
     if (this.options.idleMs) {
       const idleMs = this.options.idleMs;
@@ -159,6 +169,7 @@ export class LiveConversation {
     this.fillTimer = null;
     this.stopped = true;
     void this.flush();
+    void this.report();
     this.ws?.close();
     this.ws = null;
     this.silence();
@@ -169,6 +180,21 @@ export class LiveConversation {
     this.micCtx = null;
     this.voiceCtx = null;
     this.events.onStatus('off');
+  }
+
+  /** Token counts and a few numbers, once per conversation; never fails it. */
+  private async report() {
+    if (this.reported || !this.startedAt || !this.usage.messages) return;
+    this.reported = true;
+    try {
+      await api.post('/api/v1/live/report', {
+        sessionId: this.sessionId,
+        stats: { durationMs: Math.round(performance.now() - this.startedAt), turns: this.turns, endedBy: this.ending ? 'goodbye' : 'stopped' },
+        usage: this.usage,
+      });
+    } catch {
+      // a lost report costs a number in the logs, nothing more
+    }
   }
 
   private timeZone() {
@@ -257,6 +283,7 @@ export class LiveConversation {
   }
 
   private onServer(msg: Record<string, any>) {
+    if (msg.usageMetadata) addUsage(this.usage, msg.usageMetadata);
     if (msg.goAway) { void this.reconnect('Refreshing the connection'); return; }
     if (msg.toolCall?.functionCalls) { void this.runTools(msg.toolCall.functionCalls); return; }
     const sc = msg.serverContent;
@@ -290,7 +317,7 @@ export class LiveConversation {
       this.said += String(sc.outputTranscription.text).replace(/<no speech[^>]*>|\{pause\}/gi, '');
       this.events.onCaptions(this.heard, this.said);
     }
-    if (sc.turnComplete) void this.flush();
+    if (sc.turnComplete) { this.turns++; void this.flush(); }
   }
 
   private play(pcm: Int16Array) {
