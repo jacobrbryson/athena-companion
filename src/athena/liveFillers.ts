@@ -48,7 +48,8 @@ export function fillerFor(calls: Array<{ name: string; args?: unknown }>): strin
   const sources = new Set<string>();
   let act = false;
   for (const c of calls) {
-    if (c.name === 'act') act = true;
+    // params_json "?" only asks how an action works: nothing is done, so no "On it".
+    if (c.name === 'act' && String((c.args as { params_json?: unknown } | undefined)?.params_json ?? '').trim() !== '?') act = true;
     if (c.name !== 'look_up') continue;
     const needs = (c.args as { needs?: Array<{ source?: string }> } | undefined)?.needs;
     if (!Array.isArray(needs) || !needs.length) sources.add('look');
