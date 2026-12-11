@@ -829,7 +829,7 @@ export function CompanionConsole() {
               >
                 {!entry.message.is_human && <AthenaAvatar size={32} className="mt-1 shrink-0" />}
                 <div className="min-w-0 max-w-[85%]">
-                {entry.message.is_human && pictures(entry.message)}
+                {!!entry.message.is_human && pictures(entry.message)}
                 <p
                   className={`whitespace-pre-line break-words rounded-2xl px-4 py-2 text-sm leading-relaxed ${
                     entry.message.is_human
