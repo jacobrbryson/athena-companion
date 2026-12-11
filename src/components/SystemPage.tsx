@@ -1,8 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { dashboardApi, dreamsApi, type Dream, type DreamQuestion, type SystemHealthStatus } from '../api/dashboard';
-import { localDay } from '../api/healthPlan';
+import { useState, type ReactNode } from 'react';
+import { dashboardApi, type SystemHealthStatus } from '../api/dashboard';
 import { useSystemRead, type OpenPanel } from './Dashboard';
-import { DreamImage, Paragraphs, STATUS_LINE, nightLabel, statChips } from './Dreams';
 import { Icon } from './HealthPage';
 import { PageHeader } from './PageHeader';
 import { SectionTabs } from './PageTabs';
@@ -11,8 +9,8 @@ import './system.css';
 /**
  * The System page (redesigned 2026-10-16 from the owner's concept): one place
  * for the things that keep Athena — and the person's inboxes and lists —
- * running. Calendar, Mail, Projects, News and Dreams left the left nav to
- * become its tabs; the costs and time-saved figures that used to be this page
+ * running. Calendar, Mail, Projects and News left the left nav to
+ * become its tabs (Dreams was one too until dreaming was turned off, 2026-12-10); the costs and time-saved figures that used to be this page
  * are its Finance tab.
  *
  * The Overview is a glance at every tab, built from the same reads the tabs
@@ -26,7 +24,6 @@ export const SYSTEM_TABS = [
   { id: 'Mail', label: 'Mail', icon: 'Mail' },
   { id: 'Projects', label: 'Projects', icon: 'SystemProjects' },
   { id: 'News', label: 'News', icon: 'SystemNews' },
-  { id: 'Dreams', label: 'Dreams', icon: 'Dreams' },
   { id: 'Finance', label: 'Finance', icon: 'Finance' },
   { id: 'Models', label: 'Models', icon: 'SystemModels' },
 ] as const;
@@ -115,16 +112,7 @@ export function SystemOverview({ tiles, integrations, onTab, onAsk, onPanel, onN
   const openai = useSystemRead(dashboardApi.systemOpenAI);
   const gcp = useSystemRead(dashboardApi.systemGcp);
   const twilio = useSystemRead(dashboardApi.systemTwilio);
-  const [dreams, setDreams] = useState<Dream[] | null>(null);
-  const [dreamError, setDreamError] = useState('');
-  const [questions, setQuestions] = useState<DreamQuestion[]>([]);
   const [healthOpen, setHealthOpen] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    dreamsApi.list().then(r => { if (alive) setDreams(r.dreams); }).catch(e => { if (alive) { setDreams([]); setDreamError((e as Error).message || 'The Dreams log couldn’t load.'); } });
-    dreamsApi.questions().then(r => { if (alive) setQuestions(r.questions); }).catch(() => undefined);
-    return () => { alive = false; };
-  }, []);
 
   const h = health.data;
   const failing = h?.checks.filter(c => c.status !== 'ok') ?? [];
@@ -156,18 +144,6 @@ export function SystemOverview({ tiles, integrations, onTab, onAsk, onPanel, onN
     { name: 'Twilio', value: twilio.loading ? '…' : sms?.smsCostThisMonth != null ? cash(sms.balance?.currency, sms.smsCostThisMonth) : '—', bars: null, tone: 'orange', note: sms ? `${sms.smsMessagesSent ?? 0} texts` : 'not configured' },
   ];
 
-  const nights = dreams || [];
-  const dreamt = nights.filter(d => d.status !== 'skipped');
-  const steps = dreamt.reduce((n, d) => n + (d.stats?.steps_ok ?? 0) + (d.stats?.steps_failed ?? 0), 0);
-  const waiting = questions.filter(q => q.status === 'pending');
-  const stepsOn = new Map(dreamt.map(d => [d.date, (d.stats?.steps_ok ?? 0) + (d.stats?.steps_failed ?? 0)]));
-  const month = Array.from({ length: 30 }, (_, i) => {
-    const date = localDay(new Date(Date.now() - (29 - i) * 86400000));
-    const value = stepsOn.get(date) ?? 0;
-    return { key: date, value, title: stepsOn.has(date) ? `${date}: ${value} step${value === 1 ? '' : 's'}` : `${date}: no dream` };
-  });
-  const latest = nights[0];
-
   return <div className="sys">
     <PageHeader eyebrow="SYSTEM OVERVIEW" title="System"
       blurb="Everything at a glance. Athena keeps it all running so you can focus on what matters most."
@@ -185,33 +161,6 @@ export function SystemOverview({ tiles, integrations, onTab, onAsk, onPanel, onN
       <section className="sys-tiles" aria-label="Each tab at a glance">
         {tiles.map(t => <Tile key={t.id} tile={t} onOpen={() => onTab(t.id)} />)}
       </section>
-
-      <div className="sys-grid">
-        <section className="hp-panel sys-dreams">
-          <header><span className="hp-badge hp-badge-lg hp-violet"><Icon name="moon" /></span><h2>Dreams</h2><button type="button" className="hp-link" onClick={() => onTab('Dreams')}>View all dreams <Icon name="arrowRight" /></button></header>
-          <p className="sys-lead">Each night I go back over what you’ve told me and give it shape — tables, connections, the odd tidy-up.</p>
-          <ul className="sys-facts">
-            <li className="sys-fact"><span className="hp-badge hp-badge-lg hp-violet"><Icon name="moon" /></span><div><strong>{dreams ? dreamt.length : '…'}<small> nights</small></strong><span>in the last 30 days</span></div></li>
-            <li className="sys-fact"><span className="hp-badge hp-badge-lg hp-violet"><Glyph name="db" /></span><div><strong>{dreams ? steps : '…'}<small> steps</small></strong><span>statements run in my own database</span></div></li>
-            <li><button type="button" className="sys-fact" onClick={() => waiting.length ? onAsk('You had a question for me from your dreaming — go ahead and ask.') : onTab('Dreams')}><span className="hp-badge hp-badge-lg hp-blue"><Glyph name="question" /></span><div><strong>{waiting.length}<small> question{waiting.length === 1 ? '' : 's'}</small></strong><span>{waiting.length ? 'waiting — tap to answer' : 'currently waiting'}</span></div></button></li>
-          </ul>
-          <div className="sys-month"><Bars bars={month} tone="violet" /><small>Last 30 days</small></div>
-        </section>
-
-        <section className="hp-panel sys-latest">
-          <header><span className="hp-badge hp-badge-lg hp-violet"><Icon name="moon" /></span><h2>Most Recent Dream</h2>{latest && <button type="button" className="hp-link" onClick={() => onTab('Dreams')}>View night details <Icon name="arrowRight" /></button>}</header>
-          {!dreams ? <p className="hp-empty">Remembering…</p>
-            : dreamError ? <p className="hp-empty" role="status">{dreamError}</p>
-              : !latest ? <p className="hp-empty">I haven’t dreamed yet. Once I do, I’ll tell you about it here.</p>
-                : <>
-                  <div className="sys-latest-date"><strong>{nightLabel(latest.date)}</strong><em className={`sys-night sys-night-${latest.status}`}>{STATUS_LINE[latest.status]}</em></div>
-                  {latest.hasImage && <DreamImage uuid={latest.uuid} className="sys-dream-image" />}
-                  {latest.narrative && <div className="sys-narrative"><Paragraphs text={latest.narrative} /></div>}
-                  {latest.summary && <div className="sys-happened"><h3>What actually happened</h3><Paragraphs text={latest.summary} /></div>}
-                  {statChips(latest).length > 0 && <ul className="sys-chips">{statChips(latest).map(c => <li key={c}>{c}</li>)}</ul>}
-                </>}
-        </section>
-      </div>
 
       <div className="sys-grid sys-grid-status">
         <section className="hp-panel sys-health" id="system-health">

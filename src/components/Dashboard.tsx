@@ -27,7 +27,7 @@ import { AddTaskDrawer } from './AddTaskDrawer';
 import { YourDayCard } from './YourDay';
 import { WorkCard, ProjectsCard } from './WorkProjectsCards';
 import { HealthCard, FamilyCard, type HealthTile } from './HealthFamilyCards';
-import { PropertyCard, DreamsCard, type PropertySecurity as SecuritySummary, type PropertyTile } from './PropertyDreamsCards';
+import { PropertyCard, type PropertySecurity as SecuritySummary, type PropertyTile } from './PropertyCard';
 import { communityEvents } from './communityCalendar.ts';
 import { WorkBanner } from './WorkBanner';
 import { isInProgress, isReadyToStart, safeHttpsUrl, untilLabel, workStatus } from './workStatus';
@@ -35,7 +35,6 @@ import { EmailPanel, CATEGORY_LABEL } from './EmailPanel';
 import { MailBundles } from './MailBundles';
 import { MailActivity } from './MailActivity';
 import { MailHero } from './MailHero';
-import { DreamCard, DreamsPage, DreamImage, STATUS_LINE, nightLabel } from './Dreams';
 import { DashboardIcon } from './icons';
 import { PointsOfInterest, Neighbors, LocalEvents, PlaceReminders, ContactAvatar, eventWhen, isPastEvent } from './Community';
 import { Websites } from './Websites';
@@ -74,7 +73,7 @@ const FAMILY_CARD_ROWS = 5;
 
 /** Open a console panel; `consentFor` opens Connected apps on that provider's consent prompt. */
 export type OpenPanel = (panel: 'integrations' | 'memory' | 'actions' | 'notifications' | 'knows' | 'photo' | 'devices', options?: { consentFor?: string }) => void;
-export type DashboardSection = 'Dashboard' | 'Property' | 'Today' | 'Calendar' | 'Health' | 'Family' | 'Community' | 'Mail' | 'Work' | 'Projects' | 'News' | 'Dreams' | 'System' | 'Finance' | 'Models' | 'Workouts' | 'Nutrition' | 'FamilyProvisions' | 'FamilyFinance' | 'FamilyTrading' | 'CommunityPlaces' | 'Research' | 'Guardians';
+export type DashboardSection = 'Dashboard' | 'Property' | 'Today' | 'Calendar' | 'Health' | 'Family' | 'Community' | 'Mail' | 'Work' | 'Projects' | 'News' | 'System' | 'Finance' | 'Models' | 'Workouts' | 'Nutrition' | 'FamilyProvisions' | 'FamilyFinance' | 'FamilyTrading' | 'CommunityPlaces' | 'Research' | 'Guardians';
 // Icons live in ./icons — one registry, so a drawn icon looks the same in
 // the nav, on its card and in the phone's bottom bar.
 export { DashboardIcon } from './icons';
@@ -85,8 +84,9 @@ export { DashboardIcon } from './icons';
 // Research (2026-10-27) holds the small read-only studies on the person's own
 // data; it sits after Work, below the owner's fixed Health/Family/Community row.
 // Today remains an internal page for now but is not a left-navigation entry.
-// Calendar, Mail, Projects, News and Dreams moved under System as its tabs
-// (owner, 2026-10-16), beside Finance; their pages are unchanged.
+// Calendar, Mail, Projects and News moved under System as its tabs
+// (owner, 2026-10-16), beside Finance; their pages are unchanged. Dreams was
+// a System tab too until the owner turned dreaming off (2026-12-10).
 export const dashboardSections: DashboardSection[] = ['Dashboard', 'Health', 'Family', 'Community', 'Guardians', 'Property', 'Work', 'Research', 'System'];
 /** The nav entry a page lights up: a System tab lights System, a workout lights Health. */
 export const navSectionOf = (section: DashboardSection): DashboardSection =>
@@ -1969,7 +1969,7 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
    * down shows its own status and the button that fixes it, never a guess.
    */
   function homeBriefing() {
-    const updates = homeUpdates(summary, home.dreams.data, now);
+    const updates = homeUpdates(summary, now);
     const recoveryDelta = ready(summary?.recovery) ? recoveryChange(summary?.recovery.data ?? []) : null;
     const checked = (key: keyof DashboardSummary) => ready(summary?.[key]) ? `Checked ${freshness(summary?.[key]?.checkedAt, now)}` : undefined;
     // The metric tiles say when they were checked only once that's worth knowing: the
@@ -1988,10 +1988,6 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     const seriousIssues = openIssues.some(i => i.severity === 'high' || i.severity === 'emergency');
     const issuesWord = openIssues.length ? `${openIssues.length} issue${openIssues.length === 1 ? '' : 's'}` : 'no issues';
     const incidentText = (i: (typeof guardOpen)[number]) => `${i.subjectName} ${i.condition === 'open' ? 'appears open' : i.condition === 'up' ? 'appears up' : i.condition === 'offline' ? '— camera not responding' : "couldn't be verified"}`;
-    const dreams = [...(home.dreams.data || [])].sort((a, b) => b.date.localeCompare(a.date));
-    const monthAgo = zonedDay(new Date(Date.now() - 30 * 86400000), timeZone);
-    const dreamt = dreams.filter(d => d.date > monthAgo && (d.status === 'ok' || d.status === 'partial'));
-    const lastDream = dreams.find(d => d.status !== 'running');
     const readinessTone: Tone = readiness?.level === 'warning' ? 'alert' : readiness?.level === 'rest' ? 'warn' : readiness ? 'good' : 'idle';
     const loadingWord = '…';
 
@@ -2009,8 +2005,6 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
         tone: seriousIssues || guard?.status === 'attention' ? 'alert' : openIssues.length || guard?.status === 'unverified' ? 'warn' : guard?.status === 'secure' ? 'good' : 'idle',
         status: propertyIssues.loading || home.guardian.loading ? loadingWord : propertyIssues.error ? 'Unavailable'
           : guard ? `${GUARDIAN_STATUS[guard.status].label} · ${issuesWord}` : openIssues.length ? issuesWord : 'No open issues' },
-      { id: 'dreams', label: 'Dreams', icon: 'Dreams', onOpen: go('Dreams'), tone: dreamt.length ? 'good' : 'idle',
-        status: home.dreams.loading ? loadingWord : !home.dreams.data ? 'Unavailable' : `${dreamt.length} night${dreamt.length === 1 ? '' : 's'}` },
       { id: 'community', label: 'Community', icon: 'Community', onOpen: go('Community'),
         tone: nearbyWeather.length ? 'alert' : nearbyCalls.length ? 'warn' : 'good',
         status: nearbyWeather.length ? nearbyWeather[0].event : nearbyCalls.length ? `${nearbyCalls.length} call${nearbyCalls.length === 1 ? '' : 's'} nearby`
@@ -2127,7 +2121,7 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
       resolving={healthResolving} notice={healthError || undefined} onOpen={go('Family')} onAsk={onAsk} onRetry={retryData}
       onRow={r => r.signal.healthUuid ? void resolveHealthStatus(r.signal.healthUuid) : onAsk(r.signal.ask)} />;
 
-    // --- Property and Dreams (owner mockup, 2026-11-17) -------------------------
+    // --- Property (owner mockup, 2026-11-17) -------------------------------------
     const quietCameras = (guard?.cameras || []).filter(c => c.watched && (!c.lastSeenAt || now - Date.parse(c.lastSeenAt) > 86_400_000)).length;
     const security: SecuritySummary | null = !guard ? null : {
       tone: guardOpen.length ? (guardOpen.some(i => i.severity === 'urgent') ? 'alert' : 'warn') : guard.status === 'secure' ? 'good' : guard.status === 'unverified' || guard.status === 'attention' ? 'warn' : 'idle',
@@ -2154,12 +2148,6 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
       notice={propertyIssues.error ? <EmptyCta text="Issues couldn’t load." action="Retry" onClick={propertyIssues.retry} /> : proj.error ? <EmptyCta text="Property projects couldn’t load." action="Retry" onClick={proj.reload} /> : undefined}
       onOpen={go('Property')} onSecurity={() => setPropertyTab('property-security')} onProjects={() => setPropertyTab('property-projects')} onProject={openProject} />;
 
-    const nights = Array.from({ length: 30 }, (_, i) => zonedDay(new Date(Date.now() - (29 - i) * 86400000), timeZone));
-    const byNight = new Map(dreams.map(d => [d.date, d]));
-    const dreamsCard = <DreamsCard loading={home.dreams.loading} failed={!home.dreams.loading && !home.dreams.data} count={dreamt.length} last={lastDream || null}
-      nights={nights.map(n => { const d = byNight.get(n); if (!d || d.status === 'skipped' || d.status === 'running') return null; const st = d.stats || {}; return Math.max(1, (st.steps_ok ?? 0) + (st.steps_failed ?? 0)); })}
-      onOpen={go('Dreams')} onAsk={onAsk} />;
-
     return <>
       <HomeHero greeting={greeting} firstName={firstName} blurb={blurb} nodes={nodes} />
       {data.summary.error && <p className="dashboard-notice" role="status">Connected data is unavailable. {data.summary.error}</p>}
@@ -2176,7 +2164,7 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
       <div className="dh-row dt-row dt-row-fit">{work}{projects}</div>
       {/* Health, then Family: the owner's order for the areas of a life. */}
       <div className="dh-row dt-row dt-row-fit">{health}{familyCard}</div>
-      <div className="dh-row dt-row dt-row-fit">{propertyCard}{dreamsCard}</div>
+      <div className="dh-row dt-row dt-row-fit">{propertyCard}</div>
       {listCards('after')}
     </>;
   }
@@ -2213,7 +2201,6 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     if (section === 'Projects') return ProjectsPage();
     if (section === 'Property') return HomePage();
     if (section === 'News') return NewsPage();
-    if (section === 'Dreams') return <DreamsPage ctx={ctx} tabs={systemTabs('Dreams')} />;
     if (section === 'Finance') return <FinancePage ctx={ctx} tabs={systemTabs('Finance')} />;
     if (section === 'Models') return <ModelsPage ctx={ctx} tabs={systemTabs('Models')} />;
     if (section === 'System') return SystemPage();
@@ -2251,9 +2238,6 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     />}
     <div className="dashboard-grid">{ranked.slice(0, PRIMARY_SLOTS).map(entry => cards[entry.id])}</div>
     <div className="dashboard-secondary">{ranked.slice(PRIMARY_SLOTS).map(entry => cards[entry.id])}</div>
-    {/* Below the cards, not among them: the card order is fixed (Health
-        first) and this isn't a source — it's her night, told as a dream. */}
-    {!compact && <DreamCard onOpen={go('Dreams')} onAsk={onAsk} />}
     <section className="dashboard-bottom"><div><span className="dashboard-eyebrow">A MOMENT WITH ATHENA</span><h2>Whatever’s on your mind,<br />you don’t have to carry it alone.</h2><button className="dashboard-chat-cta" onClick={() => onAsk('')}>Let’s talk <span>↗</span></button></div><div className="dashboard-utilities"><button onClick={() => onPanel('memory')}>Explore memories <span>↗</span></button><button onClick={() => onPanel('photo')}>Share a moment <span>↗</span></button><button onClick={() => onPanel('integrations')}>Connected apps <span>↗</span></button><button onClick={() => setSourcesOpen(true)}>News sources <span>↗</span></button><button onClick={() => setPlansOpen(true)}>Places <span>↗</span></button></div></section>
     <footer className="dashboard-footer"><span><i /> YOUR SPACE. YOUR PACE.</span><span>LIVE · UPDATES ARRIVE ON THEIR OWN</span></footer>
     {compact && <button className="dashboard-chat-cta" onClick={onExpand}>Open full dashboard ↗</button>}

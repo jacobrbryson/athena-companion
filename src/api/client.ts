@@ -117,7 +117,7 @@ export const api = {
   cachedGet: <T>(path: string, ttlMs = 15000) => readCache.get(path, ttlMs, () => request<T>(path, { method: 'GET' })),
   get: <T>(path: string) => request<T>(path, { method: 'GET' }),
   text: (path: string) => request<string>(path, { method: 'GET' }, 'text'),
-  // Binary reads (a dream's picture) — an <img src> can't carry the client header.
+  // Binary reads (a chat image, a meal picture) — an <img src> can't carry the client header.
   blob: (path: string) => request<Blob>(path, { method: 'GET' }, 'blob'),
   post: <T>(path: string, data?: unknown) =>
     request<T>(path, { method: 'POST', body: data !== undefined ? JSON.stringify(data) : undefined }),

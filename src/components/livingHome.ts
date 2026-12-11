@@ -1,8 +1,8 @@
-import type { DashboardSummary, Dream, RecoveryDay } from '../api/dashboard';
+import type { DashboardSummary, RecoveryDay } from '../api/dashboard';
 
 export interface HomeUpdate {
   id: string;
-  area: 'Health' | 'Work' | 'Dreams';
+  area: 'Health' | 'Work';
   title: string;
   detail: string;
   source: string;
@@ -30,7 +30,7 @@ export function recoveryChange(rows: RecoveryDay[] = []) {
 }
 
 /** A dated digest, not a visit history. Open-only Jira reads cannot establish completion. */
-export function homeUpdates(summary: DashboardSummary | null, dreams: Dream[] | null, now: number): HomeUpdate[] {
+export function homeUpdates(summary: DashboardSummary | null, now: number): HomeUpdate[] {
   const result: HomeUpdate[] = [];
   if (summary?.recovery.status === 'ready') {
     const change = recoveryChange(summary.recovery.data ?? []);
@@ -47,11 +47,6 @@ export function homeUpdates(summary: DashboardSummary | null, dreams: Dream[] | 
       title: `${latest.key} · ${latest.status}`, detail: latest.title,
       source: 'Jira · updated', at: latest.updated });
   }
-  const dream = [...(dreams ?? [])].filter(d => (d.status === 'ok' || d.status === 'partial') && d.finishedAt && Date.parse(d.finishedAt) <= now)
-    .sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))[0];
-  if (dream) result.push({ id: `dream-${dream.uuid}-${dream.finishedAt}`, area: 'Dreams',
-    title: dream.status === 'partial' ? 'A dream, partly completed' : 'A dream is ready',
-    detail: `Night of ${dream.date}`, source: 'Dream journal · finished', at: dream.finishedAt! });
   return result;
 }
 

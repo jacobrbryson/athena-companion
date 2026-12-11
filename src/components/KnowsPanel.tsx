@@ -29,7 +29,6 @@ const OWN: { name: string; what: string; where: string }[] = [
   { name: 'Family health watch', what: 'Who is under the weather, the symptom and how bad.', where: 'Family page' },
   { name: 'News pages you paste', what: 'Headlines she has read on pages you chose.', where: 'News page' },
   { name: 'Phone location & heart rate', what: 'Only when you switch them on in the Android app; short retention, and heart rate she answers about only when asked.', where: 'Phone & car' },
-  { name: 'Her dreaming', what: 'Tables she builds overnight from your memories and contacts, in a database of her own.', where: 'Dreams page' },
 ];
 
 export function KnowsPanel({ onClose, onOpen }: {

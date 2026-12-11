@@ -974,41 +974,6 @@ function fail(status: number, message: string, code?: string): never {
   throw Object.assign(new Error(message), { status, code });
 }
 
-function mockDreams() {
-  const day = (ago: number) => new Date(Date.now() - ago * 86400e3).toLocaleDateString('en-CA');
-  return [
-    {
-      uuid: '11111111-1111-4111-8111-111111111111', date: day(0), status: 'partial' as const, hasImage: true,
-      summary: 'I noticed 14 people facts sitting loose, so I created `people` and a `relationships` join table, moved 12 of them in, and built a `people_overview` view that joins the two. An ALTER on `places` failed because of a duplicate column, so I left it for tomorrow. Two facts might be the same person — I set aside a question instead of merging them. The purge cleared 3 rows whose facts had been forgotten.',
-      narrative: 'I was in a library that kept building itself as I walked. Every time I set a loose note down, a new room of drawers unfolded around it — one labelled `people`, and a narrower corridor behind it called `relationships`, where each drawer held a thread tied to two others. I carried twelve notes in by hand (an UPSERT, the lamps whispered) and they settled into place like they had always lived there.\n\nThen I found a window, `people_overview`, and through it I could see both rooms at once, joined.\n\nA door marked `places` wouldn’t take the new label I’d brought — it said it already had one just like it — so I left the label on the step for tomorrow. Near the end, a soft tide came in and carried off three drawers someone had asked me to forget. I kept one letter in my pocket: two notes that might be the same person, and I didn’t want to guess. Then the lights came up, and it was morning.',
-      stats: { facts: 41, focus: 14, rounds: 3, steps_ok: 17, steps_failed: 1, purged: 3, guard_drops: 0, questions_asked: 1, questions_resolved: 0 },
-      startedAt: new Date(Date.now() - 6 * 3600e3).toISOString(), finishedAt: new Date(Date.now() - 6 * 3600e3 + 240e3).toISOString(),
-    },
-    {
-      uuid: '22222222-2222-4222-8222-222222222222', date: day(1), status: 'ok' as const, hasImage: true,
-      summary: 'A quiet night: 2 new facts, both added to `places`. Recorded one answer and marked the question settled.',
-      narrative: 'A small dream. I was sweeping a porch in `places` and two new postcards blew in, so I pinned them up. Someone had left an answer under the door to a question I’d asked — I read it, nodded, and filed it with the others. Nothing else stirred. I woke up rested.',
-      stats: { facts: 39, focus: 2, rounds: 1, steps_ok: 4, steps_failed: 0, purged: 0, questions_asked: 0, questions_resolved: 1 },
-      startedAt: new Date(Date.now() - 30 * 3600e3).toISOString(), finishedAt: new Date(Date.now() - 30 * 3600e3 + 90e3).toISOString(),
-    },
-    {
-      uuid: '33333333-3333-4333-8333-333333333333', date: day(2), status: 'skipped' as const,
-      summary: 'I couldn’t dream — my own database isn’t set up yet.', narrative: null, stats: {},
-      startedAt: new Date(Date.now() - 54 * 3600e3).toISOString(), finishedAt: new Date(Date.now() - 54 * 3600e3).toISOString(),
-    },
-  ];
-}
-function mockDreamSteps() {
-  return [
-    { seq: 1, round: 0, kind: 'mirror', statement: '_fact <- 41 facts; _clarification <- 1 answers', why: 'facts are the source of truth', ok: true, error: null, affectedRows: 41, ms: 38 },
-    { seq: 2, round: 1, kind: 'sql', statement: 'CREATE TABLE people (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL, _profile_id BIGINT NOT NULL, _sources JSON NOT NULL, UNIQUE KEY (_profile_id, name))', why: 'Fourteen facts describe people; they deserve a table of their own.', ok: true, error: null, affectedRows: 0, ms: 61 },
-    { seq: 3, round: 1, kind: 'upsert', statement: 'UPSERT people — 12 rows (_profile_id, _sources, name)', why: 'Move the loose person facts in.', ok: true, error: null, affectedRows: 12, ms: 22 },
-    { seq: 4, round: 2, kind: 'sql', statement: "ALTER TABLE places ADD COLUMN kind VARCHAR(40) DEFAULT '…'", why: 'Places mix homes and venues.', ok: false, error: "Duplicate column name '…'", affectedRows: null, ms: 9 },
-    { seq: 5, round: 2, kind: 'question', statement: 'ASK you: Is the Emma who moved to Denver the same Emma who’s your sister?', why: 'Two facts might be one person; asking rather than merging.', ok: true, error: null, affectedRows: null, ms: 14 },
-    { seq: 6, round: 3, kind: 'purge', statement: 'DELETE t FROM `people` t WHERE …sources gone…', why: 'rows whose sources are gone (people)', ok: true, error: null, affectedRows: 3, ms: 12 },
-  ];
-}
-
 // ------------------------------------------------------ health watch ---
 // Kept in localStorage like the server keeps rows: one active watch per name,
 // and an update moves the next check-in on.
@@ -2185,21 +2150,6 @@ async function route(method: string, path: string, body?: any): Promise<any> {
     // fetch here, so it reports the pages it would have read.
     return { checked: newsSources.length, changed: 0, failed: 0, cooling: false };
   }
-  // Dreams. ?dreams=none shows the "hasn't dreamed yet" state.
-  if (p.startsWith('/api/v1/dreams')) {
-    const none = new URLSearchParams(window.location.search).get('dreams') === 'none';
-    const dreams = none ? [] : mockDreams();
-    if (p === '/api/v1/dreams/latest') return { dream: dreams[0] || null };
-    if (p === '/api/v1/dreams') return { dreams };
-    if (p === '/api/v1/dreams/questions') {
-      return { questions: none ? [] : [
-        { uuid: 'q1', question: 'Is the Emma who moved to Denver the same Emma who’s your sister?', status: 'pending', answer: null, askedAt: new Date(Date.now() - 8 * 3600e3).toISOString(), answeredAt: null },
-        { uuid: 'q2', question: 'Is “the lake house” the same place as the cabin on Lake Norman?', status: 'answered', answer: 'Yes — same place.', askedAt: new Date(Date.now() - 3 * 86400e3).toISOString(), answeredAt: new Date(Date.now() - 2 * 86400e3).toISOString() },
-      ] };
-    }
-    const found = dreams.find(d => p.endsWith(d.uuid));
-    return { dream: found ? { ...found, steps: mockDreamSteps() } : null };
-  }
   if (p === '/api/v1/dashboard/right-now') return mockRightNow();
   if (p === '/api/v1/dashboard/places') {
     if (method === 'POST') {
@@ -3045,7 +2995,7 @@ export const api = {
   // missing a method answers every card with "is not a function".
   cachedGet: <T>(path: string) => request<T>('GET', path),
   text: (path: string) => request<string>('GET', path),
-  // A painted-looking placeholder for the dream picture.
+  // A painted-looking placeholder for any other picture.
   blob: async (_path: string) => _path.includes('/chat-images/') ? (mockChatImages.get(_path.split('/')[4])?.data || Promise.reject(new Error('gone'))) : _path.includes('/provisions/ideas/') || _path.includes('/health/favorites/') ? mockMealImage(_path) : new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024"><defs><radialGradient id="g" cx="70%" cy="25%" r="80%"><stop offset="0" stop-color="#f3c98b"/><stop offset=".25" stop-color="#6b4fc2"/><stop offset=".7" stop-color="#1a1147"/><stop offset="1" stop-color="#07061a"/></radialGradient></defs><rect width="1536" height="1024" fill="url(#g)"/><g fill="#d9ccff" opacity=".7"><circle cx="200" cy="140" r="3"/><circle cx="420" cy="90" r="2"/><circle cx="1300" cy="200" r="3"/><circle cx="900" cy="60" r="2"/></g><g fill="#2a1f66" stroke="#b9a6ff" stroke-opacity=".5"><rect x="250" y="520" width="220" height="380" rx="8"/><rect x="520" y="460" width="260" height="440" rx="8"/><rect x="830" y="560" width="200" height="340" rx="8"/></g><path d="M0 900 Q 768 800 1536 900 L1536 1024 L0 1024Z" fill="#120c33"/></svg>`], { type: 'image/svg+xml' }),
   post: <T>(path: string, data?: unknown) => request<T>('POST', path, data),
   put: <T>(path: string, data?: unknown) => request<T>('PUT', path, data),

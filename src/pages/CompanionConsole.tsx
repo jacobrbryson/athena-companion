@@ -24,7 +24,6 @@ import { ImageDraftBar, ImageLibrary, ImageViewer, MessageImages } from '../comp
 import { DEFAULT_IMAGE_MODE, type ChatImage } from '../api/chatImages';
 import { ActionProposal, ActionProposalFolded } from '../components/ActionProposal';
 import { useActions } from '../athena/useActions';
-import { useDreamQuestions } from '../athena/useDreamQuestions';
 import { useInbox } from '../athena/useInbox';
 import { NotificationsPanel } from '../components/NotificationsPanel';
 import { LocalServerPanel } from '../components/LocalServerPanel';
@@ -110,8 +109,6 @@ export function CompanionConsole() {
   // cannot land on top of the arrival sequence.
   const actions = useActions(!!profile);
   const [arriving, setArriving] = useState(!!arrival);
-  // Questions from her dreaming: the other thing the bell is for.
-  const dreamQuestions = useDreamQuestions(!!profile);
   // Every push she sends, kept until acknowledged (a tap on the phone loses it).
   const inbox = useInbox(!!profile);
   // Things she raised without being asked. Rendered into the transcript
@@ -590,10 +587,10 @@ export function CompanionConsole() {
   }
 
   const firstName = user?.full_name?.split(/\s+/)[0] || user?.email || 'You';
-  // Proposals she cannot act on until someone answers, plus the questions her
-  // dreaming left her holding. Drives the bell in the top bar and Alerts on
+  // Proposals she cannot act on until someone answers, plus unacknowledged
+  // pushes. Drives the bell in the top bar and Alerts on
   // the phone. A card already answered (done/failed) is not waiting on anyone.
-  const waitingCount = actions.pending.filter(a => a.status === 'pending').length + dreamQuestions.questions.length + inbox.waiting.length;
+  const waitingCount = actions.pending.filter(a => a.status === 'pending').length + inbox.waiting.length;
   function askAthena(text: string) {
     setBriefing(false);
     navigate('/chat');
@@ -621,13 +618,11 @@ export function CompanionConsole() {
     navigate(dashboardPath('Community'));
     window.setTimeout(() => document.getElementById('community-places')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   }
-  // Workouts is a page under Health, and Calendar, Mail, Projects, News, Dreams
+  // Workouts is a page under Health, and Calendar, Mail, Projects, News
   // and Finance are tabs of System — none is a nav entry of its own.
   const navSection: DashboardSection = navSectionOf(activeSection);
   const menuItems: { icon: string; label: string; onClick: () => void; right?: string }[] = [
     { icon: '🧠', label: 'Memories', onClick: () => openPanel('memory') },
-    // The phone has no left nav; this is its way to the Dreams page.
-    { icon: '🌙', label: 'Dreams', onClick: () => navigateDashboard('Dreams') },
     { icon: '📷', label: 'Show a photo', onClick: () => openPanel('photo') },
     { icon: '👁️', label: 'Let her see', onClick: () => openPanel('camera') },
     { icon: '⚙️', label: 'Brain', onClick: () => openPanel('brain') },
@@ -1233,14 +1228,11 @@ export function CompanionConsole() {
       {panel === 'notifications' && (
         <NotificationsPanel
           actions={actions}
-          questions={dreamQuestions.questions}
           inbox={inbox.waiting}
           recent={inbox.recent}
           onAck={inbox.ack}
           onAckAll={inbox.ackAll}
           onOpenLink={(url: string) => { setPanel(null); navigate(url); }}
-          onAnswer={() => { setPanel(null); askAthena('You had a question for me from your dreaming — go ahead and ask.'); }}
-          onDismiss={dreamQuestions.dismiss}
           onOpenActions={() => openPanel('actions')}
           onClose={() => setPanel(null)}
         />

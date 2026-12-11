@@ -152,21 +152,6 @@
 .dh-status-good i { color: #33dfb5; background: #0b3b3480; }
 .dh-status-good strong { color: #6ff0cd; }
 
-/* Dreams */
-.dh-dream-count { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-.dh-dream-count p { color: #c8dbe6; font-size: 14px; }
-.dh-dream-count p strong { font-size: 32px; font-weight: 600; color: #f4fbff; margin-right: 6px; }
-.dh-dream-count p small { display: block; color: #9bb7c9; font-size: 12px; }
-.dh-dream-count .dh-spark { height: 40px; flex: 1; max-width: 170px; }
-.dh-dream { margin-top: 12px; padding-top: 10px; border-top: 1px solid #1a3a4b; }
-.dh-dream header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dh-dream header strong { font-size: 13px; color: #eaf5ff; }
-.dh-dream header span { padding: 2px 9px; border: 1px solid #a77bff; border-radius: 12px; color: #cdb6ff; font: 10px/1.5 ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
-.dh-dream > small { color: #9bb7c9; font-size: 12px; }
-.dh-dream-image { display: block; width: 100%; height: 110px; margin: 8px 0; padding: 0; border-radius: 10px; overflow: hidden; }
-.dh-dream-image img { width: 100%; height: 100%; object-fit: cover; }
-.dh-dream p { margin: 6px 0 8px; color: #c8dbe6; font-size: 12px; line-height: 1.55; }
-
 /* --- Narrower screens ------------------------------------------------------ */
 @media (max-width: 1640px) {
   .dh-hero { grid-template-columns: minmax(260px, 1fr) minmax(400px, 1.6fr); }
@@ -224,7 +209,6 @@
 .dh-changes { display: grid; gap: 12px; }
 .dh-changes .dh-change { border: 1px solid #234b5e; background: #04141f99; }
 .dh-changes .dh-change-health strong { color: #6aead3; }
-.dh-changes .dh-change-dreams strong { color: #cab0ff; }
 .dh-changes .dh-change { animation: dh-arrive .6s ease-out; }
 @keyframes dh-arrive { from { background-color: #164257; } to { background-color: #04141f99; } }
 .dh-stats { gap: 8px; margin: 12px 0; }

@@ -1,13 +1,11 @@
-import { useState, type ReactNode } from 'react';
-import type { Dream } from '../api/dashboard';
+import type { ReactNode } from 'react';
 import type { Project, ProjectEntry } from '../api/projects';
-import { DreamImage, STATUS_LINE, nightLabel } from './Dreams';
 import { Picture } from './ProjectJournal';
 import { CardHeader } from './YourDay';
 import './dayTasks.css';
 
 /**
- * Home's Property and Dreams cards (owner mockup, 2026-11-17), in the same
+ * Home's Property card (owner mockup, 2026-11-17), in the same
  * family as the rest of Home. Property answers "is the house secure, is
  * anything wrong, what's next"; concerns stay on Property → Concerns (owner,
  * 2026-11-14). Every count comes from the Guardian sweep, issues or projects.
@@ -29,10 +27,6 @@ const GEAR = <><circle cx="12" cy="12" r="3" /><path d="M12 3v2.5M12 18.5V21M3 1
 const CHECK = <path d="m5 12.5 4.5 4.5L19 7" />;
 const CHECK_CIRCLE = <><circle cx="12" cy="12" r="8.5" /><path d="m8.3 12.2 2.6 2.6 4.9-5.3" /></>;
 const CHEVRON = <path d="m9.5 6 6 6-6 6" />;
-const MOON = <><path className="icon-fill" d="M15.6 4.4a7.6 7.6 0 1 0 4 10.6 6.2 6.2 0 0 1-4-10.6Z" /><path d="M18.4 4.2v2.4M17.2 5.4h2.4" /></>;
-const SPARK = <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5" />;
-const CHAT = <><rect x="3.5" y="5" width="17" height="12" rx="2.5" /><path d="M8 17v3l4-3M8 10h.01M12 10h.01M16 10h.01" /></>;
-const DOC = <><path d="M6 3.5h8.5L19 8v12.5H6Z" /><path d="M14 3.5V8h5M9 12h7M9 15.5h7" /></>;
 
 // --- Property ------------------------------------------------------------------
 
@@ -104,51 +98,6 @@ export function PropertyCard({ name, banner, security, securityLoading, lead, op
           <span><small>{t.label}</small><strong className={`dt-tone-${t.tone}`}>{t.value}</strong></span>
         </button>)}
       </div>
-    </div>
-  </section>;
-}
-
-// --- Dreams --------------------------------------------------------------------
-
-export function DreamsCard({ loading, failed, count, nights, last, onOpen, onAsk }: {
-  loading: boolean; failed: boolean;
-  /** Nights dreamt in the last 30 days. */
-  count: number;
-  /** Last 30 nights, oldest first: how many steps each ran, null when there was no dream. */
-  nights: (number | null)[];
-  last: Dream | null;
-  onOpen: () => void; onAsk: (text: string) => void;
-}) {
-  const [plain, setPlain] = useState(false);
-  const peak = Math.max(1, ...nights.map(n => n ?? 0));
-  const text = (s: string) => { const t = s.replace(/`/g, '').replace(/\s+/g, ' ').trim(); return t.length > 180 ? `${t.slice(0, 180).replace(/\s+\S*$/, '')}…` : t; };
-  const told = last ? (plain ? last.summary || last.narrative : last.narrative || last.summary) : null;
-  return <section className="dh-section dt-card" id="dashboard-dreams">
-    <CardHeader icon="Dreams" glyph={MOON} tone="violet" title="Dreams" subtitle="What I organized last night, told as a dream" action="View all" actionArrow="→" onAction={onOpen} />
-    <div className="dh-section-body dt-body">
-      {loading ? <p className="dashboard-empty">Loading…</p>
-        : failed ? <p className="dashboard-empty">Dreams couldn’t load.</p>
-          : <>
-            <div className="dt-nights">
-              <p><strong>{count}</strong> night{count === 1 ? '' : 's'}<small>in the last 30 days</small></p>
-              <span className="dt-night-bars" role="img" aria-label={`${count} nights dreamt in the last 30 days`}>
-                {nights.map((n, i) => <i key={i} className={n == null ? 'dt-night-none' : undefined} style={{ height: n == null ? '12%' : `${20 + (n / peak) * 80}%` }} />)}
-              </span>
-            </div>
-            {!last ? <p className="dashboard-empty">I haven’t dreamed yet. Once I do, I’ll tell you about it here.</p> : <>
-              <div className="dt-dream-head">
-                <span><strong>Most recent dream</strong><small>{nightLabel(last.date)}</small></span>
-                <em className={`dt-dream-status dt-dream-${last.status}`}>{svg(SPARK)}{STATUS_LINE[last.status]}</em>
-              </div>
-              {last.hasImage && <DreamImage uuid={last.uuid} className="dt-dream-image" />}
-              <blockquote className="dt-dream-quote">{text(told || 'I looked things over and left them as they were.')}</blockquote>
-              <div className="dt-dream-actions">
-                <button type="button" className="dt-dream-ask" onClick={() => onAsk('Tell me about what you dreamed last night.')}>{svg(CHAT)}Ask her about it <span aria-hidden="true">↗</span></button>
-                {last.summary && last.narrative && <button type="button" aria-pressed={plain} onClick={() => setPlain(p => !p)}>{svg(DOC)}{plain ? 'As a dream' : 'Plain version'}</button>}
-                <button type="button" onClick={onOpen}>{svg(MOON)}All dreams</button>
-              </div>
-            </>}
-          </>}
     </div>
   </section>;
 }

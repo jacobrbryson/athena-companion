@@ -366,7 +366,7 @@
   .dt-head h2 { white-space: normal; line-height: 1.15; }
 }
 
-/* --- Property and Dreams (owner mockup, 2026-11-17) ------------------------- */
+/* --- Property (owner mockup, 2026-11-17) ------------------------- */
 .dt-tone-good { color: #4fe39a; }
 .dt-tone-warn { color: #f3c86a; }
 .dt-tone-alert { color: #ff9a80; }
@@ -413,33 +413,6 @@
 .dt-ptile small { color: #dcebf4; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dt-ptile strong { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Dreams */
-.dt-nights { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 4px 0 14px; border-bottom: 1px solid #1d4458; }
-.dt-nights p { display: grid; grid-template-columns: auto auto; align-items: baseline; column-gap: 10px; margin: 0; color: #e6f3fb; font-size: 19px; }
-.dt-nights p strong { font-size: 42px; font-weight: 750; color: #f4fbff; line-height: 1; }
-.dt-nights p small { grid-column: 1 / -1; color: #b5cbd9; font-size: 14px; margin-top: 4px; }
-.dt-night-bars { display: flex; align-items: flex-end; gap: 3px; flex: 1; max-width: 360px; height: 56px; }
-.dt-night-bars i { flex: 1; min-width: 3px; border-radius: 2px; background: linear-gradient(180deg, #b38cff, #7a52e0); box-shadow: 0 0 6px #a77bff55; }
-.dt-night-bars i.dt-night-none { background: #4a3a8a66; box-shadow: none; }
-.dt-dream-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 14px 0 10px; }
-.dt-dream-head > span { display: grid; gap: 2px; }
-.dt-dream-head strong { color: #f1f8fd; font-size: 17px; font-weight: 650; }
-.dt-dream-head small { color: #b5cbd9; font-size: 13px; }
-.dt-dream-status { display: inline-flex; align-items: center; gap: 7px; max-width: 60%; padding: 5px 14px; border: 1.5px solid #6a4fc4; border-radius: 999px; color: #c9b5ff; font: 600 11px/1.3 system-ui, sans-serif; font-style: normal; letter-spacing: .06em; text-transform: uppercase; background: #1b1440; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dt-dream-status svg { width: 15px; height: 15px; flex-shrink: 0; }
-.dt-dream-failed { color: #ff9a80; border-color: #7a3a2e; background: #2a120c; }
-.dt-dream-image { display: block; width: 100%; height: 180px; border: 1px solid #3a2f74; border-radius: 14px; overflow: hidden; padding: 0; }
-.dt-dream-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.dt-dream-quote { position: relative; margin: 12px 0 0; padding-left: 30px; color: #dcebf4; font-size: 14px; font-style: italic; line-height: 1.55; }
-.dt-dream-quote::before { content: '“'; position: absolute; left: 0; top: -8px; color: #3fe0f2; font: 700 34px/1 Georgia, serif; font-style: normal; }
-.dt-dream-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-.dt-dream-actions button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border: 1px solid #2a4f63; border-radius: 999px; color: #dcebf4; font-size: 13px; background: #061826; transition: border-color .15s; }
-.dt-dream-actions button:hover { border-color: #b38cff; }
-.dt-dream-actions button svg { width: 18px; height: 18px; color: #b5cbd9; }
-.dt-dream-actions .dt-dream-ask { border: 1.5px solid #3fe0f2; color: #3fe0f2; background: #072a36; box-shadow: 0 0 10px #3fe0f233; }
-.dt-dream-actions .dt-dream-ask svg { color: #3fe0f2; }
-.dt-dream-actions .dt-dream-ask:hover { border-color: #8ff3fb; }
-
 @media (max-width: 1500px) {
   .dt-ptiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -450,11 +423,6 @@
   .dt-secure-counts { grid-column: 1 / -1; padding-left: 0; border-left: 0; padding-top: 8px; border-top: 1px solid #12303f; justify-content: space-around; }
   .dt-active-lead { grid-template-columns: 70px minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px; }
   .dt-cover-sm { width: 70px; height: 50px; }
-  .dt-nights p strong { font-size: 34px; }
-  .dt-night-bars { height: 44px; }
-  .dt-dream-head { flex-direction: column; }
-  .dt-dream-status { max-width: 100%; }
-  .dt-dream-image { height: 150px; }
 }
 
 /* Every paired Home card shows everything (owner, 2026-11-17): the row grows to fit, no scrolling inside. */

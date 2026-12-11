@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { dashboardApi, dreamsApi, type CommunityWeather, type Dream, type WeatherOutlookRead } from '../api/dashboard';
+import { dashboardApi, type CommunityWeather, type WeatherOutlookRead } from '../api/dashboard';
 import { healthPlanApi, localDay, type HealthPlan, type NutritionDay, type NutritionTargets, type NutritionTotals } from '../api/healthPlan';
 import { propertyGuardianApi, type GuardianOverview } from '../api/propertyGuardian';
 import { DashboardIcon } from './icons';
@@ -23,13 +23,20 @@ export type Tone = 'good' | 'warn' | 'alert' | 'idle';
 /** One area of life around Athena in the hero, with the single thing worth knowing about it. */
 export interface HeroNode { id: string; label: string; icon: string; status: string; tone: Tone; onOpen: () => void }
 
-// Where each node sits, as a share of the constellation's box. Three on each
-// side, so the eye reads the left column, Athena, then the right.
-const SPOTS: Record<number, [number, number]> = { 0: [30, 16], 1: [29, 50], 2: [30, 84], 3: [70, 16], 4: [71, 50], 5: [70, 84] };
+// Where each node sits, as a share of the constellation's box. Up to three on
+// each side, the left column filled first, so the eye reads the left column,
+// Athena, then the right. A column of two sits evenly rather than leaving a gap.
+const COLUMN_TOPS: Record<number, number[]> = { 1: [50], 2: [30, 70], 3: [16, 50, 84] };
+function heroSpots(count: number): { spot: [number, number]; left: boolean }[] {
+  const n = Math.min(count, 6), leftCount = Math.min(3, Math.ceil(n / 2)), rightCount = n - leftCount;
+  const column = (k: number, x: number, middleX: number) => (COLUMN_TOPS[k] || []).map(top => [top === 50 ? middleX : x, top] as [number, number]);
+  return [...column(leftCount, 30, 29).map(spot => ({ spot, left: true })), ...column(rightCount, 70, 71).map(spot => ({ spot, left: false }))];
+}
 
 export function HomeHero({ greeting, firstName, blurb, nodes, quote, aside }: {
   greeting: string; firstName: string; blurb: string; nodes: HeroNode[]; quote?: string | null; aside?: ReactNode;
 }) {
+  const spots = heroSpots(nodes.length);
   return <section className="dh-hero">
     <div className="dh-hero-copy">
       <span className="ph-eyebrow">YOUR DAY AT A GLANCE</span>
@@ -38,11 +45,11 @@ export function HomeHero({ greeting, firstName, blurb, nodes, quote, aside }: {
     </div>
     <div className="dh-constellation">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {nodes.slice(0, 6).map((n, i) => <line key={n.id} x1="50" y1="50" x2={SPOTS[i][0]} y2={SPOTS[i][1]} className={`dh-link dh-link-${n.tone}`} />)}
+        {nodes.slice(0, 6).map((n, i) => <line key={n.id} x1="50" y1="50" x2={spots[i].spot[0]} y2={spots[i].spot[1]} className={`dh-link dh-link-${n.tone}`} />)}
       </svg>
       <div className="dh-core" aria-hidden="true"><img src="/assets/athena-avatar.webp" alt="" /></div>
-      {nodes.slice(0, 6).map((n, i) => <button key={n.id} type="button" className={`dh-node dh-node-${n.tone} ${i < 3 ? 'dh-node-left' : 'dh-node-right'}`}
-        style={{ left: `${SPOTS[i][0]}%`, top: `${SPOTS[i][1]}%` }} onClick={n.onOpen} aria-label={`${n.label}: ${n.status}`}>
+      {nodes.slice(0, 6).map((n, i) => <button key={n.id} type="button" className={`dh-node dh-node-${n.tone} ${spots[i].left ? 'dh-node-left' : 'dh-node-right'}`}
+        style={{ left: `${spots[i].spot[0]}%`, top: `${spots[i].spot[1]}%` }} onClick={n.onOpen} aria-label={`${n.label}: ${n.status}`}>
         <span className="dh-node-orb"><DashboardIcon name={n.icon} bare /></span>
         <span className="dh-node-text"><strong>{n.label}</strong><small>{n.status}</small></span>
       </button>)}
@@ -133,7 +140,7 @@ export function HomeChanges({ updates, now, onOpen, compact = false }: {
 
 /**
  * The three reads only the briefing needs: today's training session, the
- * weather at home, and a month of dreams. Each one fails on its own — a tile
+ * weather at home, and the Guardian sweep. Each one fails on its own — a tile
  * that cannot be read says so; it never takes its neighbours with it.
  */
 export function useHomeExtras(enabled: boolean) {
@@ -142,7 +149,6 @@ export function useHomeExtras(enabled: boolean) {
   // The longer forecast, for the Weather tile's next three days. Read on its own so a slow
   // or failed outlook never takes the tile's current reading with it.
   const [outlook, setOutlook] = useState<Read<WeatherOutlookRead>>({ data: null, loading: true });
-  const [dreams, setDreams] = useState<Read<Dream[]>>({ data: null, loading: true });
   // Is the property secure: the Guardian sweep's verdict and open incidents (Property card).
   const [guardian, setGuardian] = useState<Read<GuardianOverview>>({ data: null, loading: true });
   useEffect(() => {
@@ -157,11 +163,10 @@ export function useHomeExtras(enabled: boolean) {
       void settle(healthPlanApi.overview(localDay()), setPlan);
       void settle(dashboardApi.communityWeather(), setWeather);
       void settle(dashboardApi.weatherOutlook(), setOutlook);
-      void settle(dreamsApi.list().then(r => r.dreams), setDreams);
       void settle(propertyGuardianApi.overview(), setGuardian);
     };
     const onPush = () => {
-      setPlan({ data: null, loading: true }); setWeather({ data: null, loading: true }); setOutlook({ data: null, loading: true }); setDreams({ data: null, loading: true }); setGuardian({ data: null, loading: true });
+      setPlan({ data: null, loading: true }); setWeather({ data: null, loading: true }); setOutlook({ data: null, loading: true }); setGuardian({ data: null, loading: true });
       refresh();
     };
     const visible = () => { if (!document.hidden) refresh(); };
@@ -177,7 +182,7 @@ export function useHomeExtras(enabled: boolean) {
   }, [enabled]);
   // A food logged from the Today log answers with the day's totals; the Nutrition stat takes them straight away.
   const setNutrition = (nutrition: NutritionDay) => setPlan(p => (p.data ? { ...p, data: { ...p.data, nutrition } } : p));
-  return { plan, weather, outlook, dreams, guardian, setNutrition };
+  return { plan, weather, outlook, guardian, setNutrition };
 }
 
 /** The macros with a ring. Calories is the tile's number, so it has none; outsideIn sets the order. */

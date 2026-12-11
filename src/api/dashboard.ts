@@ -492,44 +492,6 @@ export interface RightNow {
   model?: string | null;
   generatedAt: string;
 }
-/** One night of Athena reorganizing her memories — see core_api services/dreams. */
-export interface DreamStats {
-  facts?: number; focus?: number; rounds?: number; steps_ok?: number; steps_failed?: number;
-  purged?: number; guard_drops?: number; questions_asked?: number; questions_resolved?: number;
-}
-export interface Dream {
-  uuid: string;
-  date: string;
-  status: 'running' | 'ok' | 'partial' | 'failed' | 'skipped';
-  /** Her plain account of the night. */
-  summary: string | null;
-  /** The same night told as a dream. Null when no model could narrate it. */
-  narrative: string | null;
-  /** A picture painted from the narrative; fetch with dreamsApi.image(uuid). */
-  hasImage?: boolean;
-  stats: DreamStats;
-  startedAt: string;
-  finishedAt: string | null;
-}
-export interface DreamStep {
-  seq: number; round: number; kind: string;
-  /** Redacted server-side: string literals are '…', upserts are a row count. */
-  statement: string | null;
-  why: string | null; ok: boolean; error: string | null;
-  affectedRows: number | null; ms: number | null;
-}
-export interface DreamQuestion {
-  uuid: string; question: string; status: 'pending' | 'answered' | 'dismissed' | 'expired';
-  answer: string | null; askedAt: string; answeredAt: string | null;
-}
-export const dreamsApi = {
-  latest: () => api.get<{ dream: Dream | null }>('/api/v1/dreams/latest'),
-  list: () => api.get<{ dreams: Dream[] }>('/api/v1/dreams'),
-  night: (uuid: string) => api.get<{ dream: (Dream & { steps: DreamStep[] }) | null }>(`/api/v1/dreams/${encodeURIComponent(uuid)}`),
-  questions: () => api.get<{ questions: DreamQuestion[] }>('/api/v1/dreams/questions'),
-  dismissQuestion: (uuid: string) => api.post<{ dismissed: boolean }>(`/api/v1/dreams/questions/${encodeURIComponent(uuid)}/dismiss`, {}),
-  image: (uuid: string) => api.blob(`/api/v1/dreams/${encodeURIComponent(uuid)}/image`),
-};
 /** A push Athena sent, kept until acknowledged. */
 export interface InboxNotification {
   uuid: string; kind: string; title: string; body: string;
