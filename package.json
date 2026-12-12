@@ -7,6 +7,7 @@
   "scripts": {
     "test:cache": "node --experimental-strip-types --test scripts/readCache.test.mjs",
     "test:nutrition": "node --experimental-strip-types --test scripts/nutrition.test.mjs",
+    "test:voices": "node --experimental-strip-types --test scripts/groupVoices.test.mjs",
     "test:symptoms": "node --experimental-strip-types --test scripts/symptoms.test.mjs",
     "test:work": "node --experimental-strip-types --test scripts/workStatus.test.mjs",
     "test:community": "node --experimental-strip-types --test scripts/communityCalendar.test.mjs",
@@ -29,6 +30,7 @@
   "dependencies": {
     "express": "^4.21.2",
     "http-proxy": "^1.18.1",
+    "onnxruntime-web": "^1.31.1",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

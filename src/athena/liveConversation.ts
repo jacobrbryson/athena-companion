@@ -1,6 +1,8 @@
 import { api } from '../api/client';
 import { fillerFor, loadFillers, nextFiller } from './liveFillers';
 import { addUsage, emptyUsage } from './liveUsage';
+import type { Heard } from './group/listener';
+import type { Voices } from './group/voices';
 
 /**
  * Live conversation: talk with Athena over Gemini Live.
@@ -19,6 +21,12 @@ import { addUsage, emptyUsage } from './liveUsage';
  * A Live connection lasts about ten minutes. When Gemini says it's going away
  * we take a new token and reconnect; the new session's instructions include
  * the turns saved so far, so she picks up where she was.
+ *
+ * A group conversation (`group: true`) adds the voice matcher in ./group:
+ * Live can't tell voices apart, so each time someone speaks she is sent a note
+ * saying which voice it is, and every stretch of speech goes to the server on
+ * its own to be written down (POST /live/group/heard), which keeps it only for
+ * the owner and people who agreed. Live's own transcript is just the caption.
  */
 
 const WS_BASE =
@@ -34,6 +42,9 @@ const STILL_AT_MS = 5000;
 /** She's said something this recently: a filler on top would be one too many. */
 const JUST_SPOKE_MS = 1200;
 
+/** Someone in a group conversation. */
+export interface GroupVoice { voice: string; name: string | null; owner: boolean; child: boolean; agreed: boolean }
+
 export type LiveStatus = 'off' | 'connecting' | 'listening' | 'speaking' | 'error';
 
 export interface LiveEvents {
@@ -46,9 +57,16 @@ export interface LiveEvents {
   onSaved: () => void;
   /** Mic level 0..1, for the indicator. */
   onLevel?: (level: number) => void;
+  /** Group conversation: who's here, and who is talking (null: not sure; undefined: nobody). */
+  onVoices?: (voices: GroupVoice[], speaking: string | null | undefined) => void;
+  /** She was asked for a group conversation: the owner of this one starts it. */
+  onGroupAsked?: () => void;
+  /** She put a card on the screen. */
+  onCard?: () => void;
 }
 
-interface StartResponse { token: string; model: string; expiresAt: string }
+interface StartResponse { token: string; model: string; expiresAt: string; groupId?: string }
+interface HeardResponse { words: string; saved: boolean; voices: GroupVoice[]; note?: string | null; agreedWithoutVoice?: boolean }
 
 // The worklet posts ~100 ms of 16 kHz Int16 PCM at a time, plus its level.
 const WORKLET = `
@@ -129,12 +147,24 @@ export class LiveConversation {
   private startedAt = 0;
   private turns = 0;
   private reported = false;
+  private matcher: Voices | null = null;
+  private groupId: string | null = null;
+  private voices: GroupVoice[] = [];
+  private speakingNow: string | null | undefined;
+  /** She has told the room what she does; nobody's voice is looked at before that. */
+  private announced = false;
+  private asked = 0;
+  private lastSaid = '';
+  /** Whose words she is answering; undefined until someone has spoken. */
+  private answering: string | null | undefined;
+  /** Stretches go up one at a time, so the transcript keeps its order. */
+  private sending: Promise<void> = Promise.resolve();
 
   /**
    * `idleMs`: stop after this long with nobody talking — neither you, nor her,
    * nor a lookup under way. Ten seconds when the wake word started it.
    */
-  constructor(private sessionId: string, private events: LiveEvents, private options: { idleMs?: number } = {}) {}
+  constructor(private sessionId: string, private events: LiveEvents, private options: { idleMs?: number; group?: boolean } = {}) {}
 
   async start(): Promise<void> {
     this.stopped = false;
@@ -154,8 +184,15 @@ export class LiveConversation {
     this.events.onStatus('connecting');
     this.fillTimer = setInterval(() => this.fillSilence(), 100);
     try {
-      [this.fillers] = await Promise.all([loadFillers(), this.openAudio()]);
+      if (this.options.group) {
+        const { Voices } = await import('./group/voices');
+        if (this.stopped) return;
+        this.matcher = new Voices((h) => this.onVoice(h));
+      }
+      [this.fillers] = await Promise.all([loadFillers(), this.openAudio(), this.matcher?.ready]);
+      if (this.stopped) return;
       await this.connect();
+      if (this.options.group) this.askForOpening();
     } catch (err) {
       this.events.onStatus('error', err instanceof Error ? err.message : 'Could not start');
       this.stop();
@@ -168,6 +205,7 @@ export class LiveConversation {
     if (this.fillTimer) clearInterval(this.fillTimer);
     this.fillTimer = null;
     this.stopped = true;
+    void this.endGroup();
     void this.flush();
     void this.report();
     this.ws?.close();
@@ -222,17 +260,22 @@ export class LiveConversation {
       if (this.ws?.readyState === WebSocket.OPEN) {
         this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: toBase64(pcm), mimeType: `audio/pcm;rate=${MIC_RATE}` } } }));
       }
+      // While she talks, only someone clearly talking over her: her own voice leaks into the mic.
+      if (this.matcher && this.announced && (!this.isSpeaking() || rms > VOICE_RMS * 2.5)) this.matcher.feed(pcm);
     };
     this.micCtx.createMediaStreamSource(this.mic).connect(node);
   }
 
   private async connect() {
-    const { token, model } = await api.post<StartResponse>('/api/v1/live/session', {
+    const { token, model, groupId } = await api.post<StartResponse>('/api/v1/live/session', {
       sessionId: this.sessionId,
       timeZone: this.timeZone(),
       // The fillers are ours to play, so she doesn't announce a lookup herself as well.
       fillers: !!this.fillers,
+      canGroup: !!this.events.onGroupAsked,
+      ...(this.options.group ? { group: true, groupId: this.groupId } : {}),
     });
+    if (groupId) this.groupId = groupId;
     await new Promise<void>((resolve, reject) => {
       const ws = new WebSocket(`${WS_BASE}?access_token=${encodeURIComponent(token)}`);
       this.ws = ws;
@@ -313,11 +356,19 @@ export class LiveConversation {
       this.herUntil = this.soundUntil;
     }
     if (sc.outputTranscription?.text) {
+      if (!this.said) this.answering = this.speakingNow;
       // Live marks silence ("<no speech>", "<no speech detected>") and pauses ("{pause}").
       this.said += String(sc.outputTranscription.text).replace(/<no speech[^>]*>|\{pause\}/gi, '');
       this.events.onCaptions(this.heard, this.said);
     }
-    if (sc.turnComplete) { this.turns++; void this.flush(); }
+    if (sc.turnComplete) {
+      this.turns++;
+      if (this.options.group && !this.announced && this.said.trim()) {
+        if (/voice/i.test(this.said)) this.announced = true;
+        else this.askForOpening();
+      }
+      void this.flush();
+    }
   }
 
   private play(pcm: Int16Array) {
@@ -371,7 +422,8 @@ export class LiveConversation {
       return;
     }
     // You said something (words, not just noise), stopped, and she hasn't made a sound since.
-    const last = this.lastVoiceAt;
+    // Not in a group: they may be talking to each other.
+    const last = this.options.group ? 0 : this.lastVoiceAt;
     if (this.heard.trim() && last && this.hmmFor !== last && this.herAudioAt < last && this.heardAt > last - 6000 &&
       this.soundUntil < last && now - last > HMM_AT_MS && now - last < HMM_AT_MS + 2500) {
       this.hmmFor = last;
@@ -386,6 +438,7 @@ export class LiveConversation {
    */
   private async runTools(calls: Array<{ id: string; name: string; args?: unknown }>) {
     const heard = (this.heard.trim() || this.lastHeard).slice(0, 2000);
+    const asking = this.speakingNow ?? null;
     if (this.toolsOut === 0) {
       this.stillFrom = performance.now();
       this.stillSaid = 0;
@@ -406,9 +459,17 @@ export class LiveConversation {
           if (goodbyeSaid) return null;
           return { id: c.id, name: c.name, response: { result: 'Say a short goodbye.' } };
         }
-        const out = await api.post<{ result: string }>('/api/v1/live/tool', {
+        if (c.name === 'stay_quiet') return null; // people talking to each other; an answer would make her speak
+        if (c.name === 'start_group') {
+          // This conversation ends and a group one starts in its place.
+          setTimeout(() => this.events.onGroupAsked?.(), 0);
+          return null;
+        }
+        const out = await api.post<{ result: string; card?: boolean }>('/api/v1/live/tool', {
           sessionId: this.sessionId, name: c.name, args: c.args, heard, timeZone: this.timeZone(),
+          ...(this.groupId ? { groupId: this.groupId, voice: asking } : {}),
         });
+        if (out.card) this.events.onCard?.();
         return { id: c.id, name: c.name, response: { result: out.result, scheduling: 'WHEN_IDLE' } };
       } catch {
         return { id: c.id, name: c.name, response: { result: "That failed just now. Say so plainly; don't guess or claim it worked.", scheduling: 'WHEN_IDLE' } };
@@ -422,8 +483,11 @@ export class LiveConversation {
 
   /** Save what's been said since the last save. */
   private async flush() {
-    const heard = this.heard.trim();
+    // In a group, what people say is written down stretch by stretch instead (onVoice).
+    const heard = this.options.group ? '' : this.heard.trim();
+    if (this.options.group && this.heard.trim()) this.lastHeard = this.heard.trim();
     const said = this.said.trim();
+    if (said) this.lastSaid = said;
     const interrupted = this.cutOff;
     if (heard) this.lastHeard = heard;
     this.heard = '';
@@ -431,10 +495,112 @@ export class LiveConversation {
     this.cutOff = false;
     if (!heard && !said) return;
     try {
-      await api.post('/api/v1/live/turn', { sessionId: this.sessionId, heard, said, interrupted });
+      await api.post('/api/v1/live/turn', {
+        sessionId: this.sessionId, heard, said, interrupted,
+        ...(this.groupId ? { groupId: this.groupId, voice: this.answering } : {}),
+      });
       this.events.onSaved();
     } catch {
       /* a lost turn shouldn't end the conversation */
     }
+  }
+
+  // --- Group conversation -------------------------------------------------
+
+  private note(text: string) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ realtimeInput: { text: `[${text}]` } }));
+  }
+
+  /** She opens by saying what she does with voices. Without that, there's no group conversation. */
+  private askForOpening() {
+    if (this.announced) return;
+    if (this.asked++ < 2) { this.note('start'); return; }
+    this.events.onStatus('error', "I couldn't explain how group conversations work, so I didn't start one. Try again.");
+    this.stop();
+  }
+
+  private voiceNote(letter: string | null) {
+    const v = this.voices.find((x) => x.voice === letter);
+    const who = v?.owner ? `: ${v.name || 'the account owner'}, whose account this is` : v?.name ? `: ${v.name}` : '';
+    return letter ? `voice ${letter}${who}${v?.child ? ', a child' : ''}` : 'voice unsure';
+  }
+
+  private setVoices(voices: GroupVoice[]) {
+    this.voices = voices;
+    this.matcher?.named(voices.filter((v) => v.owner || v.name || v.child).map((v) => v.voice));
+    this.showVoices();
+  }
+
+  /** Everyone heard so far, named or not. */
+  private showVoices() {
+    const known = new Map(this.voices.map((v) => [v.voice, v]));
+    for (const letter of this.letters) if (!known.has(letter)) known.set(letter, { voice: letter, name: null, owner: false, child: false, agreed: false });
+    this.events.onVoices?.([...known.values()].sort((a, b) => a.voice.localeCompare(b.voice)), this.speakingNow);
+  }
+  private letters = new Set<string>();
+
+  private onVoice(h: Heard) {
+    if (h.type === 'voice') {
+      this.speakingNow = h.letter;
+      if (h.letter) this.letters.add(h.letter);
+      this.note(this.voiceNote(h.letter));
+      this.showVoices();
+    } else if (h.type === 'merged') {
+      this.letters.delete(h.from);
+      this.letters.add(h.to);
+      if (this.speakingNow === h.from) this.speakingNow = h.to;
+      this.note(`voice ${h.from} was voice ${h.to} all along`);
+      void this.groupPost('merged', { from: h.from, to: h.to });
+      this.showVoices();
+    } else {
+      const audio = toBase64(h.pcm.buffer as ArrayBuffer);
+      this.sending = this.sending.then(() => this.send(h.utterance, h.letter, audio)).catch(() => undefined);
+    }
+  }
+
+  private async send(utterance: number, letter: string | null, audio: string) {
+    const post = (voice: string | null) => api.post<HeardResponse>('/api/v1/live/group/heard', {
+      sessionId: this.sessionId, groupId: this.groupId, voice, audio, said: this.said || this.lastSaid,
+    });
+    let out = await post(letter);
+    if (out.agreedWithoutVoice && this.matcher) {
+      // They said the sentence in a voice that wasn't clear yet. Now it's theirs.
+      letter = await this.matcher.enroll(utterance);
+      if (!letter) {
+        this.note("someone agreed, but it wasn't clear whose voice it was, so it doesn't count yet: ask them to say the whole sentence again, with their name");
+        return;
+      }
+      this.letters.add(letter);
+      out = await post(letter);
+    }
+    this.setVoices(out.voices);
+    if (out.note) this.note(`${this.voiceNote(letter)}; they ${out.note}`);
+    if (out.saved) this.events.onSaved();
+  }
+
+  private async groupPost(path: string, body: object = {}) {
+    if (!this.groupId) return;
+    try {
+      const out = await api.post<{ voices?: GroupVoice[] }>(`/api/v1/live/group/${path}`, { sessionId: this.sessionId, groupId: this.groupId, ...body });
+      if (out.voices) this.setVoices(out.voices);
+    } catch {
+      /* the strip keeps what it had */
+    }
+  }
+
+  /** The owner's tap on a voice. */
+  async tapVoice(voice: string, change: { owner: true } | { child: boolean }) {
+    await this.groupPost('voice', { voice, ...change });
+    this.note(this.voiceNote(voice));
+  }
+
+  /** The last words go up, every voiceprint is erased, and what agreed people said is learned. */
+  private async endGroup() {
+    const matcher = this.matcher;
+    if (!matcher) return;
+    this.matcher = null;
+    await matcher.close();
+    await this.sending;
+    await this.groupPost('end');
   }
 }

@@ -7,6 +7,7 @@ import { useChat, type Message } from '../athena/useChat';
 import { useVoiceInput } from '../athena/useVoiceInput';
 import { useConversation } from '../athena/useConversation';
 import { useLiveConversation } from '../athena/useLiveConversation';
+import { GroupVoices } from '../components/GroupVoices';
 import type { CutOff } from '../athena/useSpeech';
 import { useSpeech, type PreparedSpeech } from '../athena/useSpeech';
 import { UnityAthena, type AthenaBridge } from '../athena/UnityAthena';
@@ -66,6 +67,12 @@ const MAX_VOICE_HOLD_MS = 20000;
 const MAX_MESSAGE = 6000;
 
 type Panel = 'images' | 'memory' | 'photo' | 'camera' | 'brain' | 'devices' | 'local' | 'integrations' | 'actions' | 'notifications' | 'knows' | 'initiative' | null;
+
+/** Someone else's words from a group conversation are stored as "[Marcus said] …". */
+function saidBy(text: string) {
+  const m = /^\[([^\]]{1,60}) said\] ([\s\S]+)$/.exec(text);
+  return m && { who: m[1], words: m[2] };
+}
 
 export function CompanionConsole() {
   const location = useLocation();
@@ -460,7 +467,7 @@ export function CompanionConsole() {
   // Live conversation (Gemini Live): her voice streams straight from Gemini.
   // Each finished exchange is saved server-side, so reload the transcript.
   const loadHistory = chat.loadHistory;
-  const live = useLiveConversation(chat.sessionId, useCallback(() => { void loadHistory(); }, [loadHistory]));
+  const live = useLiveConversation(chat.sessionId, useCallback(() => { void loadHistory(); }, [loadHistory]), actions.refresh);
   // Talking with her hands-free is being here, though nothing is touched.
   useStayAwake(conversation.active || live.active);
 
@@ -837,7 +844,9 @@ export function CompanionConsole() {
                       : 'bg-white/5 text-emerald-100'
                   }`}
                 >
-                  {entry.message.text}
+                  {entry.message.is_human && saidBy(entry.message.text)
+                    ? <><span className="mb-0.5 block text-xs font-medium text-emerald-200/80">{saidBy(entry.message.text)!.who}</span>{saidBy(entry.message.text)!.words}</>
+                    : entry.message.text}
                   <span className="mt-2 block text-[10px] opacity-50">
                     {entry.message.created_at ? new Date(entry.message.created_at).toLocaleString() : ''}
                   </span>
@@ -991,12 +1000,20 @@ export function CompanionConsole() {
                 }}
                 className="absolute bottom-14 left-0 z-50 max-h-[70dvh] w-64 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-emerald-500/30 bg-[#06131c] shadow-2xl shadow-black"
               >
-                <button role="menuitemcheckbox" aria-checked={live.active} type="button" disabled={!live.isSupported}
-                  onClick={() => { closeInputMenu(); voice.stop(); conversation.stop(); tts.interrupt(); live.toggle(); }}
+                <button role="menuitemcheckbox" aria-checked={live.active && !live.group} type="button" disabled={!live.isSupported}
+                  onClick={() => { closeInputMenu(); voice.stop(); conversation.stop(); tts.interrupt(); if (live.active && live.group) { live.stop(); live.start(); } else live.toggle(); }}
                   className="w-full px-4 py-3 text-left text-sm hover:bg-emerald-500/10 focus-visible:bg-emerald-500/10 disabled:opacity-40">
-                  <span className="flex justify-between"><span className="flex items-center gap-2"><span aria-hidden className="inline-grid w-5 shrink-0 place-items-center">⚡</span>Live conversation</span><span>{live.active ? 'On' : 'Beta'}</span></span>
+                  <span className="flex justify-between"><span className="flex items-center gap-2"><span aria-hidden className="inline-grid w-5 shrink-0 place-items-center">⚡</span>Live conversation</span><span>{live.active && !live.group ? 'On' : 'Beta'}</span></span>
                   <span className="mt-1 block text-xs text-emerald-100/50">{live.isSupported ? 'Talk in real time. Interrupt her any time.' : 'Live voice is unavailable in this browser.'}</span>
                 </button>
+                {!isKid && live.isGroupSupported && (
+                  <button role="menuitemcheckbox" aria-checked={live.active && live.group} type="button"
+                    onClick={() => { closeInputMenu(); voice.stop(); conversation.stop(); tts.interrupt(); const on = live.active && live.group; live.stop(); if (!on) live.start({ group: true }); }}
+                    className="w-full border-t border-emerald-500/15 px-4 py-3 text-left text-sm hover:bg-emerald-500/10 focus-visible:bg-emerald-500/10">
+                    <span className="flex justify-between"><span className="flex items-center gap-2"><span aria-hidden className="inline-grid w-5 shrink-0 place-items-center">👥</span>Group conversation</span><span>{live.active && live.group ? 'On' : 'Beta'}</span></span>
+                    <span className="mt-1 block text-xs text-emerald-100/50">Several people, one microphone. She tells the voices apart.</span>
+                  </button>
+                )}
                 <button role="menuitemcheckbox" aria-checked={conversation.active} type="button" disabled={!conversation.isSupported}
                   onClick={() => { closeInputMenu(); voice.stop(); live.stop(); conversation.toggle(); }}
                   className="w-full border-t border-emerald-500/15 px-4 py-3 text-left text-sm hover:bg-emerald-500/10 focus-visible:bg-emerald-500/10 disabled:opacity-40">
@@ -1092,11 +1109,14 @@ export function CompanionConsole() {
             Send
           </button>
         </form>
+        {live.active && live.group && live.status !== 'connecting' && (
+          <GroupVoices voices={live.voices} speaking={live.speaking} ownerName={profile?.full_name?.trim().split(/\s+/)[0] || null} onTap={live.tapVoice} />
+        )}
         {(live.active || conversation.active || voice.listening || sight.enabled || sight.cameraLive || sight.athenaLooking) && (
           <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2 text-[11px] text-emerald-200/70">
             {live.active && <button type="button" onClick={live.stop} title="Stop live conversation" className="flex items-center gap-1.5 hover:text-emerald-100">
               <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-300" style={{ boxShadow: `0 0 0 ${Math.round(live.level * 6)}px rgba(110,231,183,0.3)` }} />
-              {live.status === 'connecting' ? 'Connecting…' : live.status === 'speaking' ? 'Athena is talking' : 'Live: listening'}
+              {live.status === 'connecting' ? (live.group ? 'Getting ready to tell voices apart…' : 'Connecting…') : live.status === 'speaking' ? 'Athena is talking' : live.group ? 'Group: listening' : 'Live: listening'}
               {live.latencyMs != null && <span className="font-mono tabular-nums opacity-60">{(live.latencyMs / 1000).toFixed(1)} s</span>}
               <span aria-hidden>×</span>
             </button>}
