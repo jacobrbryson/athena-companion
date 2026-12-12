@@ -1542,6 +1542,9 @@ async function route(method: string, path: string, body?: any): Promise<any> {
   }
   // Research: one study with a finding, one still gathering, one with a pace.
   if (p === '/api/v1/research') {
+    // mock_wearable=fitbit: the same studies from a Fitbit's nights (HRV, never a recovery score).
+    const onFitbit = localStorage.getItem('mock_wearable') === 'fitbit';
+    const hrvBands = [[64, 5, 44], [66, 12, 48], [68, 14, 42], [70, 7, 39]].map(([fromF, nights, avgHrv]) => ({ fromF, toF: fromF + 1, nights, avgRecovery: null, avgPerformance: null, avgHrv, avgHours: 7.1, avgHumidity: 42 }));
     const sleep = { status: 'ready', nights: 38, needed: 14, metric: 'avgRecovery', confidence: 'moderate',
       bands: [
         { fromF: 64, toF: 65, nights: 5, avgRecovery: 71, avgPerformance: 84, avgHumidity: 40 },
@@ -1550,10 +1553,12 @@ async function route(method: string, path: string, body?: any): Promise<any> {
         { fromF: 70, toF: 71, nights: 7, avgRecovery: 55, avgPerformance: 76, avgHumidity: 45 },
       ],
       best: { fromF: 66, toF: 67, nights: 12, avgRecovery: 74, avgPerformance: 88, avgHumidity: 41, delta: 11, othersAvg: 63 },
-      device: { name: 'enterprises/mock/devices/up', title: 'Upstairs thermostat' } };
+      source: 'WHOOP', device: { name: 'enterprises/mock/devices/up', title: 'Upstairs thermostat' },
+      ...(onFitbit ? { source: 'Fitbit', metric: 'avgHrv', bands: hrvBands, best: { ...hrvBands[1], delta: 6, othersAvg: 42 } } : {}) };
     return { studies: [
-      { id: 'sleep-climate', title: 'Bedroom & sleep', question: 'What bedroom temperature goes with your best recovery?', sources: ['Google Nest', 'WHOOP'], status: 'ready', progress: { have: 38, needed: 14, unit: 'nights' }, confidence: 'moderate', detail: sleep,
-        sentence: 'On nights the Upstairs thermostat averaged 66–67°F, your recovery averaged 74%, 11 points higher than your other nights (12 of 38 nights; moderate confidence — a pattern in your nights, not proof of cause).' },
+      { id: 'sleep-climate', title: 'Bedroom & sleep', question: 'What bedroom temperature goes with your best sleep and recovery?', sources: ['Google Nest', sleep.source], status: 'ready', progress: { have: 38, needed: 14, unit: 'nights' }, confidence: 'moderate', detail: sleep,
+        sentence: onFitbit ? 'On nights the Upstairs thermostat averaged 66–67°F, your overnight HRV averaged 48 ms, 6 ms higher than your other nights (12 of 38 nights; moderate confidence — a pattern in your nights, not proof of cause).'
+          : 'On nights the Upstairs thermostat averaged 66–67°F, your recovery averaged 74%, 11 points higher than your other nights (12 of 38 nights; moderate confidence — a pattern in your nights, not proof of cause).' },
       { id: 'thermostat-setpoint', title: 'Setpoint & heating time', question: 'How many fewer hours does the heat run when the thermostat is set lower?', sources: ['Google Nest'], status: 'gathering', progress: { have: 5, needed: 14, unit: 'days' }, detail: { status: 'gathering' },
         sentence: 'I have 5 of the 14 days I need from the Hall thermostat, each with a heating setpoint and a full day of readings.' },
       { id: 'project-pace', title: 'Project pace', question: 'How fast do your projects actually move, and when would they finish at that pace?', sources: ['Projects'], status: 'ready', progress: { have: 17, needed: 8, unit: 'steps' }, confidence: 'low',
@@ -1565,6 +1570,10 @@ async function route(method: string, path: string, body?: any): Promise<any> {
             { uuid: 'p2', title: 'Deck stain', open: 4, doneInWindow: 8, idleDays: 2, stalled: false, finishOn: new Date(Date.now() + 28 * 86_400_000).toISOString().slice(0, 10) },
           ] },
         sentence: 'Over the last eight weeks you finished about 2.1 steps a week across your projects, with 4 work sessions (6 hours). At its own pace, "Deck stain" would finish in about four weeks. 1 active project has had no progress in 14+ days. A description of your recent weeks, not a promise.' },
+      { id: 'fuel', title: 'Food, weight & recovery', question: 'What calories would hold your weight, and do light days or late food show up in your sleep and recovery?', sources: ['Food log', sleep.source, 'VeSync scale'], status: 'ready', progress: { have: 32, needed: 14, unit: 'logged days' }, confidence: 'moderate',
+        detail: { status: 'ready', metric: sleep.metric, maintenance: { kcal: 2450, intake: 2180, lbPerWeek: -0.5, days: 30, weighIns: 26, coverage: 86 },
+          light: onFitbit ? { nights: 10, avg: 41, others: 21, othersAvg: 46, gap: -5, under: 1900 } : { nights: 10, avg: 58, others: 21, othersAvg: 66, gap: -8, under: 1900 }, late: null },
+        sentence: `You logged about 2,180 calories a day while your weight fell about 0.5 lb a week, so about 2,450 would hold it (30 days, 26 weigh-ins). After your lightest days (under about 1,900 calories), ${onFitbit ? 'overnight HRV averaged 41 ms, 5 ms' : 'recovery averaged 58%, 8 points'} lower than after your other days (10 vs. 21 nights). Only as good as the log, and a pattern rather than proof of cause.` },
     ] };
   }
   if (p.startsWith('/api/v1/dashboard/health/plan') || p.startsWith('/api/v1/dashboard/health/program') || p.startsWith('/api/v1/dashboard/health/targets') || p.startsWith('/api/v1/dashboard/health/nutrition') || p.startsWith('/api/v1/dashboard/health/favorites')) {

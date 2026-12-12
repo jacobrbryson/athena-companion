@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { SleepClimate } from './sleepClimate';
+import type { NightMetric, SleepClimate } from './sleepClimate';
 
 /**
  * Research studies (core_api services/research). Every study answers in one
@@ -42,6 +42,8 @@ export interface FuelDetail {
   maintenance?: { kcal: number; intake: number; lbPerWeek: number; days: number; weighIns: number; coverage: number } | null;
   light?: FuelSplit | null;
   late?: FuelSplit | null;
+  /** What the nights are compared on; null without a wearable. */
+  metric?: NightMetric | null;
 }
 
 export type Study =

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { researchApi, type FuelDetail, type PaceDetail, type SetpointDetail, type Study, type StudyStatus } from '../api/research';
+import { NIGHT_METRICS } from '../api/sleepClimate';
 import { PageHeader } from './PageHeader';
 import { SleepClimateBands } from './SleepClimatePanel';
 import './health.css';
@@ -13,7 +14,7 @@ const ASK: Record<Study['id'], string> = {
   'sleep-climate': 'What bedroom temperature helps me sleep best, and can you set it for tonight?',
   'thermostat-setpoint': 'What has my thermostat setpoint been doing to how long the heat runs?',
   'project-pace': 'How fast are my projects really moving, and which ones have stalled?',
-  'fuel': 'What calories would hold my weight, and does eating late or light show up in my recovery?',
+  'fuel': 'What calories would hold my weight, and does eating late or light show up in how I sleep and recover?',
 };
 
 /** Sample progress as "4 of 14 nights" — never a percentage of done, because a study keeps refining. */
@@ -69,11 +70,12 @@ function PaceDetailView({ detail }: { detail: PaceDetail }) {
 
 function FuelRows({ detail }: { detail: FuelDetail }) {
   const { maintenance: m, light, late } = detail;
+  const { name, unit } = NIGHT_METRICS[detail.metric || 'avgRecovery'];
   return <ul className="rs-projects">
     {m && <li><strong>About {m.kcal.toLocaleString()} calories holds your weight</strong>
       <span>{m.intake.toLocaleString()} logged a day · {m.lbPerWeek > 0 ? '+' : ''}{m.lbPerWeek} lb a week · {m.coverage}% of days logged</span></li>}
-    {light && <li><strong>After your lightest days</strong><span>Recovery {light.avg}% vs. {light.othersAvg}% · {light.nights} nights</span></li>}
-    {late && <li><strong>After food logged past 9 PM</strong><span>Recovery {late.avg}% vs. {late.othersAvg}% · {late.nights} nights</span></li>}
+    {light && <li><strong>After your lightest days</strong><span>{name} {light.avg}{unit} vs. {light.othersAvg}{unit} · {light.nights} nights</span></li>}
+    {late && <li><strong>After food logged past 9 PM</strong><span>{name} {late.avg}{unit} vs. {late.othersAvg}{unit} · {late.nights} nights</span></li>}
   </ul>;
 }
 

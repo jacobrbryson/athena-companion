@@ -42,12 +42,12 @@ unityProxy.on('error', (err, _req, res) => {
   res?.end?.('Unity asset proxy error');
 });
 
-// Health check for Cloud Run / uptime probes. Both spellings on purpose: the
-// Google frontend answers a bare `/healthz` itself with its own 404 page and
-// never forwards it, so an external probe on that path reports the service
-// down while it is perfectly healthy. `/health` reaches us; `/healthz` still
-// works locally and behind any other proxy.
-app.get(['/healthz', '/health'], (_req, res) => res.json({ status: 'ok' }));
+// Health check for uptime probes. Never `/health`: that is the app's own Health
+// page, and answering it here showed {"status":"ok"} to anyone who refreshed it.
+// Externally use `/_health`: the Google frontend answers a bare `/healthz`
+// itself with a 404 and never forwards it. `/healthz` still works locally and
+// behind any other proxy.
+app.get(['/healthz', '/_health'], (_req, res) => res.json({ status: 'ok' }));
 
 if (process.env.UNITY_LOCAL_DIR) {
   app.use('/unity', localUnityAssets(process.env.UNITY_LOCAL_DIR));
