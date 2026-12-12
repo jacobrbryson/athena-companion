@@ -14,13 +14,14 @@
 .dt-head h2 { font-size: 24px; font-weight: 650; letter-spacing: -.01em; color: #f4fbff; white-space: nowrap; }
 .dt-head small { color: #a9c2d2; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dt-head small b { font-weight: 500; }
-.dt-head-action { position: relative; z-index: 1; flex-shrink: 0; margin-top: 4px; padding: 4px 6px; border-radius: 8px; color: #3fe0f2; font-size: 14px; font-weight: 550; }
+.dt-head-action { position: relative; z-index: 1; order: 2; flex-shrink: 0; margin-top: 4px; padding: 4px 6px; border-radius: 8px; color: #3fe0f2; font-size: 14px; font-weight: 550; }
 .dt-head-action span { display: inline-block; transition: translate .18s ease; }
 .dt-head-action:hover span { translate: 2px -2px; }
 .dt-badge { display: grid; place-items: center; flex-shrink: 0; width: 56px; height: 56px; border: 1px solid #2a6a86; border-radius: 14px; color: #3fd0f5; background: linear-gradient(150deg, #0d3a55, #062234); box-shadow: inset 0 0 14px #39dcf822, 0 0 18px #39a8f81f; }
 .dt-badge .dashboard-icon { width: 30px; height: 30px; color: inherit; }
 .dt-badge svg.dashboard-icon { width: 30px; height: 30px; padding: 0; margin: 0; stroke-width: 1.5; background: none; }
-.dt-wave { position: absolute; right: 70px; bottom: 6px; width: 46%; max-width: 260px; height: 34px; filter: drop-shadow(0 0 5px #39dcf8aa); pointer-events: none; opacity: .85; }
+/* In the flow, between the title and the action, so it only ever fills spare room and never runs behind the words. */
+.dt-wave { order: 1; flex: 1 1 0; align-self: flex-end; min-width: 0; width: 0; max-width: 260px; height: 34px; margin: 0 0 -10px auto; filter: drop-shadow(0 0 5px #39dcf8aa); pointer-events: none; opacity: .85; }
 .dt-warn { color: #ffae7a !important; }
 
 /* Your Day — the stat strip */
@@ -105,7 +106,8 @@
 .dt-task-done .dt-task-text strong { justify-self: start; max-width: 100%; color: #8fb3c4; background: linear-gradient(#9fc0cf, #9fc0cf) no-repeat 0 55% / 0% 1.5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: color 1.5s ease; animation: dt-strike 1.5s ease-out forwards; }
 @keyframes dt-strike { to { background-size: 100% 1.5px; } }
 @media (prefers-reduced-motion: reduce) { .dt-task-done .dt-task-text strong { animation: none; background-size: 100% 1.5px; } }
-.dt-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 150px; padding: 5px 14px; border: 1px solid; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 150px; padding: 5px 14px; border: 1px solid; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.dt-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dt-chip svg { width: 16px; height: 16px; flex-shrink: 0; }
 .dt-chip-teal { color: #4fe3cf; border-color: #2a7f78; background: #0b2f33; }
 .dt-chip-green { color: #6ee59a; border-color: #2c7a4f; background: #0c2d22; }
@@ -114,6 +116,9 @@
 .dt-chip-amber { color: #f3c86a; border-color: #7c6230; background: #2a2210; }
 .dt-chip-cyan { color: #3fe0f2; border-color: #237184; background: #072b36; }
 .dt-more { display: block; width: 100%; margin-top: 6px; padding: 6px; border-radius: 8px; color: #3fe0f2; font-size: 13px; text-align: center; }
+
+/* The chip names the list, so the line under the title only does where there is no chip (phones). */
+.dt-task-list { display: none; }
 
 /* Narrower screens */
 @media (max-width: 1500px) {
@@ -153,6 +158,9 @@
   .dt-ring { width: 88px; height: 88px; }
   .dt-tasks li { gap: 12px; grid-template-columns: 28px minmax(0, 1fr); }
   .dt-chip { display: none; }
+  .dt-task-list { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .dt-task-list > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .dt-task-when { flex-shrink: 0; }
 }
 
 /* Jira rows in the Tasks card: they open in Jira rather than tick off here. */
@@ -247,7 +255,8 @@
   .dt-sprint-foot > span + span { padding-left: 0; border-left: 0; }
   .dt-epic { grid-template-columns: 30px minmax(0, 1fr) 16px; gap: 10px; padding: 10px; }
   .dt-epic .dt-due { display: none; }
-  .dt-epic-title { flex-direction: column; gap: 2px; }
+  .dt-epic-title { flex-direction: column; align-items: stretch; gap: 2px; }
+  .dt-epic-title strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.3; }
   .dt-tabs { padding: 12px 14px 2px; }
   .dt-project { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 12px; }
   .dt-cover { width: 76px; height: 60px; }
@@ -360,7 +369,7 @@
   .dt-person .memory-avatar { width: 42px; height: 42px; }
   .dt-person-action { padding: 5px 10px; font-size: 12px; }
 }
-.dt-head-title { flex: 1 1 auto; }
+.dt-head-title { flex: 0 1 auto; }
 .dt-head h2 { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 700px) {
   .dt-head h2 { white-space: normal; line-height: 1.15; }

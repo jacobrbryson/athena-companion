@@ -237,7 +237,7 @@ export function TasksPanel({ tasks, jira = [], today, limit = 5, notes, googleRe
                   <strong>{i.title}</strong>
                   <small className={late ? 'dt-warn' : undefined}>{i.key} · <span className={r.started ? 'dt-status-started' : undefined}>{i.status}</span>{dueWords ? ` · ${dueWords}` : ''}</small>
                 </button>
-                <span className="dt-chip dt-chip-blue" title={i.site}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">{JIRA_ICON}</svg>{i.project || 'Jira'}</span>
+                <span className="dt-chip dt-chip-blue" title={i.site}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">{JIRA_ICON}</svg><span>{i.project || 'Jira'}</span></span>
               </li>;
             }
             const t = r.task;
@@ -251,9 +251,9 @@ export function TasksPanel({ tasks, jira = [], today, limit = 5, notes, googleRe
               </button>
               <div className="dt-task-text">
                 <strong>{t.title}</strong>
-                <small className={late && !ticked ? 'dt-warn' : undefined}><ListIcon name={look.icon} />{t.list} · {when}</small>
+                <small className={late && !ticked ? 'dt-warn' : undefined}><span className="dt-task-list"><ListIcon name={look.icon} /><span>{t.list}</span> ·</span><span className="dt-task-when">{when}</span></small>
               </div>
-              <span className={`dt-chip dt-chip-${look.tone}`}><ListIcon name={look.icon} />{t.list}</span>
+              <span className={`dt-chip dt-chip-${look.tone}`} title={t.list}><ListIcon name={look.icon} /><span>{t.list}</span></span>
             </li>;
           })}
         </ul>}
