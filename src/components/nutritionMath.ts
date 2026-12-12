@@ -7,7 +7,28 @@
  */
 export type MacroKey = 'calories' | 'protein_g' | 'carbs_g' | 'fat_g';
 export const MACRO_KEYS: MacroKey[] = ['calories', 'protein_g', 'carbs_g', 'fat_g'];
-export interface Day { date: string; logged: boolean; totals: Record<MacroKey, number> & { water_oz: number } }
+export interface Day { date: string; logged: boolean; totals: Record<MacroKey, number> & { water_oz: number }; nutrients?: Record<string, { total: number; known: number; foods: number }> }
+
+/** Every number on a food, in the order forms show them. */
+export const FOOD_NUMBERS = ['calories', 'protein_g', 'carbs_g', 'fat_g', 'water_oz', 'sodium_mg', 'fiber_g', 'sugar_g', 'sat_fat_g', 'potassium_mg', 'caffeine_mg', 'alcohol_g'] as const;
+export type FoodNumber = typeof FOOD_NUMBERS[number];
+type Numbers = Partial<Record<FoodNumber, number | null>> & { micros?: Record<string, number> | null };
+/** A food's numbers times `k` (three servings, or 163 g of a per-100 g food). Unknown stays unknown. */
+export function scaleFood(food: Numbers, k: number) {
+  const one = (v: number) => Math.round(v * k * 10) / 10;
+  return {
+    ...Object.fromEntries(FOOD_NUMBERS.map(f => [f, food[f] == null ? null : f === 'calories' ? Math.round(food[f]! * k) : one(food[f]!)])) as Record<FoodNumber, number | null>,
+    micros: food.micros ? Object.fromEntries(Object.entries(food.micros).map(([key, v]) => [key, one(v)])) as Record<string, number> : null,
+  };
+}
+
+/** Most of a day's food must have a number before the day says anything about sodium or fiber. */
+const KNOWN_SHARE = 0.75;
+/** The average a day over the days (already full days) whose foods mostly had a number. */
+export function nutrientAverage(days: Day[], key: string): { average: number | null; days: number; of: number } {
+  const known = days.flatMap(d => { const n = d.nutrients?.[key]; return n && n.known >= n.foods * KNOWN_SHARE ? [n] : []; });
+  return { average: known.length ? known.reduce((n, d) => n + d.total, 0) / known.length : null, days: known.length, of: days.length };
+}
 export type Goals = Partial<Record<MacroKey | 'water_oz', number | null>> | null;
 
 /** On target: calories within 10%, protein at least 90% of it, carbs and fat within 20%. */

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { healthPlanApi, localDay, type EntryDraft, type NutritionDay, type NutritionEntry, type NutritionFavorite, type NutritionHistory, type NutritionTargets } from '../api/healthPlan';
-import { FOOD_BLANK, FoodFields, Icon, MACROS, Modal, Ring, TargetsForm, TodayFoodLog, draftOf, foodOfDraft, kcalOf, recentEntry, type FoodDraft } from './HealthPage';
+import { FOOD_BLANK, FoodFields, Icon, MACROS, Modal, Ring, SodiumFiber, TargetsForm, TodayFoodLog, draftOf, foodOfDraft, kcalOf, nutrientsOf, recentEntry, type FoodDraft } from './HealthPage';
 import { GroceryList, useGroceryList, useProvisions } from './GroceryList';
 import { PageHeader } from './PageHeader';
 import { SectionTabs } from './PageTabs';
-import { axisOf, fullDays, insightsOf, onTarget, scoreOf, takeLines, type Day, type MacroKey, type Score } from './nutritionMath';
+import { axisOf, fullDays, insightsOf, nutrientAverage, onTarget, scoreOf, takeLines, type Day, type MacroKey, type Score } from './nutritionMath';
 import './health.css';
 import './calendar.css';
 import './family.css';
@@ -52,7 +52,18 @@ function whenLogged(e: NutritionEntry) {
 }
 const macroLine = (f: Food) =>
   [kcalOf(f), f.protein_g != null && `P ${f.protein_g} g`, f.carbs_g != null && `C ${f.carbs_g} g`, f.fat_g != null && `F ${f.fat_g} g`, f.water_oz != null && `${f.water_oz} oz water`].filter(Boolean).join(' · ');
-const favoriteBody = (f: NutritionFavorite): EntryDraft => ({ label: f.label, serving: f.serving, calories: f.calories, protein_g: f.protein_g, carbs_g: f.carbs_g, fat_g: f.fat_g, water_oz: f.water_oz, barcode: f.barcode });
+const favoriteBody = (f: NutritionFavorite): EntryDraft => ({ label: f.label, serving: f.serving, calories: f.calories, protein_g: f.protein_g, carbs_g: f.carbs_g, fat_g: f.fat_g, water_oz: f.water_oz, barcode: f.barcode, ...nutrientsOf(f) });
+
+const NUTRIENTS = [['sodium_mg', 'Sodium', 'mg'], ['fiber_g', 'Fiber', 'g']] as const;
+/** Average sodium and fiber a day. Only days whose foods mostly had a number count, and it says how many that is. */
+function NutrientAverages({ days, targets }: { days: Day[]; targets: NutritionTargets | null }) {
+  return <ul className="nut-averages">{NUTRIENTS.map(([key, name, unit]) => {
+    const a = nutrientAverage(days, key);
+    const target = targets?.[key];
+    return <li key={key}><span>{name}</span><strong>{a.average == null ? '—' : n0(a.average)}{target ? ` / ${n0(target)}` : ''} <i>{unit}</i></strong>
+      <small>{a.average == null ? 'Not enough labels yet' : `avg. a day, from ${a.days} of ${a.of} logged day${a.of === 1 ? '' : 's'}`}</small></li>;
+  })}</ul>;
+}
 
 // Pictures already fetched this session, by favorite and name (a rename is a new picture).
 const pictures = new Map<string, Promise<string>>();
@@ -257,7 +268,10 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
   const firstLogged = data?.days.find(d => d.logged)?.date;
   const missed = days.filter(d => !d.logged && d.date < today && firstLogged && d.date > firstLogged).length;
   const insights = insightsOf(score, missed);
-  const month = useMemo(() => scoreOf(fullDays((data?.days || []).filter(d => d.date.startsWith(today.slice(0, 7))), today), targets), [data, targets, today]);
+  const monthDays = useMemo(() => fullDays((data?.days || []).filter(d => d.date.startsWith(today.slice(0, 7))), today), [data, today]);
+  const month = useMemo(() => scoreOf(monthDays, targets), [monthDays, targets]);
+  // A server that doesn't keep sodium and fiber yet sends no sums at all.
+  const hasNutrients = !!data?.nutrition.nutrients;
   const monthCalories = month.macros[0];
   const entries = (data?.entries || []).filter(e => e.eaten_on >= (days[0]?.date || today));
   const shownMacro = MACROS.find(m => m.key === macro)!;
@@ -299,6 +313,7 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
         <header><h2><Icon name="food" className="nut-green" /> Today’s Intake</h2><span><b>{n0(kcal)}</b>{targets?.calories ? ` / ${targets.calories.toLocaleString()}` : ''} kcal</span></header>
         <div className="nut-bar" role="img" aria-label={targets?.calories ? `${Math.round((kcal / targets.calories) * 100)}% of today’s calories` : 'No calorie target'}><i style={{ width: `${targets?.calories ? Math.min(100, (kcal / targets.calories) * 100) : 0}%` }} /></div>
         <div className="nut-gauges">{MACROS.filter(m => m.key !== 'calories').map(m => <Gauge key={m.key} label={m.label} icon={MACRO_ICON[m.key]} color={m.color} value={food?.totals[m.key] ?? 0} target={targets?.[m.target] ?? null} />)}</div>
+        {!!food?.entries.length && <SodiumFiber sums={food.nutrients} targets={targets} />}
       </section>
     </div>
     <div className="nut-grid nut-g2">
@@ -331,8 +346,8 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
       <div className="nut-stack">
         <Panel icon="calendar" tone="nut-green" title="Nutrition Streak"><div className="nut-streak"><Icon name="flame" /><div><strong>{data?.streak ?? 0} day{data?.streak === 1 ? '' : 's'}</strong><small>{data?.streak ? `Logged food${days[days.length - 1]?.logged ? '' : ' through yesterday'}` : 'Log food today to start one'}</small></div></div></Panel>
         <Panel icon="chart" tone="nut-cyan" title="This Month">{month.days && monthCalories.average != null
-          ? <div className="nut-month"><div><strong>{n0(monthCalories.average)} <i>kcal</i></strong><small>avg. per logged day</small></div>
-            <div><strong>{monthCalories.target ? `${Math.round((monthCalories.hits / month.days) * 100)}%` : '—'}</strong><small>{monthCalories.target ? 'days on calorie target' : 'no calorie target'}</small></div></div>
+          ? <><div className="nut-month"><div><strong>{n0(monthCalories.average)} <i>kcal</i></strong><small>avg. per logged day</small></div>
+            <div><strong>{monthCalories.target ? `${Math.round((monthCalories.hits / month.days) * 100)}%` : '—'}</strong><small>{monthCalories.target ? 'days on calorie target' : 'no calorie target'}</small></div></div>{hasNutrients && <NutrientAverages days={monthDays} targets={targets} />}</>
           : <p className="hp-empty">No full days logged this month yet.</p>}</Panel>
       </div>
       <section className="hp-panel nut-plan"><button type="button" onClick={planMeals}><Icon name="bowl" /><div><strong>Plan Your Next Meals</strong><small>Get meal ideas that fit your targets and favorites.</small></div><span><Icon name="chevron" /></span></button></section>
@@ -380,15 +395,20 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
     return <>
       <div className="nut-grid nut-g2">{trend()}
         <Panel icon="target" tone="nut-cyan" title={`Averages, ${label}`}><MacroSummary score={score} />
+          {hasNutrients && full.length > 0 && <NutrientAverages days={full} targets={targets} />}
           {watered.length > 0 && <p className="nut-fine">Water: {n0(watered.reduce((n, d) => n + d.totals.water_oz, 0) / watered.length)} oz on the {watered.length} day{watered.length === 1 ? '' : 's'} you logged it{targets?.water_oz ? `, target ${targets.water_oz} oz` : ''}.</p>}</Panel></div>
       <div className="nut-grid nut-g2">
-        <Panel icon="list" tone="nut-cyan" title="Day by day"><div className="nut-table"><table><thead><tr><th scope="col">Day</th>{MACROS.map(m => <th key={m.key} scope="col">{m.label}</th>)}</tr></thead>
+        <Panel icon="list" tone="nut-cyan" title="Day by day"><div className="nut-table"><table><thead><tr><th scope="col">Day</th>{MACROS.map(m => <th key={m.key} scope="col">{m.label}</th>)}{hasNutrients && NUTRIENTS.map(([key, name]) => <th key={key} scope="col">{name}</th>)}</tr></thead>
           <tbody>{[...days].reverse().map(d => <tr key={d.date}><th scope="row">{d.date === today ? 'Today so far' : fmt(d.date, { weekday: 'short', month: 'short', day: 'numeric' })}</th>
-            {d.logged ? MACROS.map(m => {
+            {d.logged ? <>{MACROS.map(m => {
               const t = targets?.[m.target];
               const hit = t && d.date < today && onTarget(m.key, d.totals[m.key], t);
               return <td key={m.key}>{n0(d.totals[m.key])}{m.unit}{hit ? <span className="nut-hit" role="img" aria-label="on target" title="On target"><Icon name="check" /></span> : null}</td>;
-            }) : <td colSpan={4} className="nut-none">Nothing logged</td>}</tr>)}</tbody></table></div></Panel>
+            })}{hasNutrients && NUTRIENTS.map(([key, , unit]) => {
+              const n = d.nutrients?.[key];
+              const part = n && n.known < n.foods;
+              return <td key={key} title={part ? `Known for ${n.known} of ${n.foods} foods, so the real total is higher` : undefined}>{n ? `${n0(n.total)}${part ? '+' : ''} ${unit}` : '—'}</td>;
+            })}</> : <td colSpan={hasNutrients ? 6 : 4} className="nut-none">Nothing logged</td>}</tr>)}</tbody></table></div></Panel>
         <Panel icon="star" tone="hp-amber-text" title="Logged most">{top.length ? <ol className="nut-top">{top.map(t => <li key={t.label}><span>{t.label}</span><small>{t.kcal ? `${n0(t.kcal)} kcal` : ''}</small><b>{t.n}×</b></li>)}</ol> : <p className="hp-empty">Nothing logged in the {label}.</p>}</Panel>
       </div>
     </>;

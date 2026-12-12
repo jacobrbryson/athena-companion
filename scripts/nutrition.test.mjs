@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { axisOf, fullDays, insightsOf, onTarget, scoreOf, takeLines } from '../src/components/nutritionMath.ts';
+import { axisOf, fullDays, insightsOf, nutrientAverage, onTarget, scaleFood, scoreOf, takeLines } from '../src/components/nutritionMath.ts';
 
 const day = (date, calories, protein_g, carbs_g, fat_g, logged = true) => ({ date, logged, totals: { calories, protein_g, carbs_g, fat_g, water_oz: 0 } });
 const goals = { calories: 2400, protein_g: 150, carbs_g: 300, fat_g: 70 };
@@ -35,6 +35,18 @@ test('insights and the take say nothing about what was not measured', () => {
   const s = scoreOf([day('a', 2400, 150, 300, 40)], goals);
   assert.equal(insightsOf(s, 0)[0].title, 'More fat');
   assert.match(takeLines(s, 'last 7 days').join(' '), /energy, protein and carbs are right on target.*nuts or avocado/);
+});
+
+test('servings multiply what is known and leave the rest unknown', () => {
+  const three = scaleFood({ calories: 310, protein_g: 17, sodium_mg: 820, fiber_g: null, micros: { iron_mg: 1.5 } }, 3);
+  assert.deepEqual([three.calories, three.protein_g, three.sodium_mg, three.fiber_g, three.caffeine_mg, three.micros.iron_mg], [930, 51, 2460, null, null, 4.5]);
+  assert.equal(scaleFood({ calories: 100 }, 1 / 3).calories, 33);
+});
+
+test('the sodium average skips days whose foods mostly had no number', () => {
+  const on = (date, total, known, foods) => ({ ...day(date, 2000, 1, 1, 1), nutrients: total == null ? {} : { sodium_mg: { total, known, foods } } });
+  assert.deepEqual(nutrientAverage([on('a', 2000, 4, 4), on('b', 3000, 3, 4), on('c', 200, 1, 4), on('d', null)], 'sodium_mg'), { average: 2500, days: 2, of: 4 });
+  assert.equal(nutrientAverage([day('a', 1, 1, 1, 1)], 'fiber_g').average, null);
 });
 
 test('the axis is round and always covers the tallest bar', () => {

@@ -153,17 +153,19 @@
 
 .hp-lf-list { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; max-height: 300px; padding: 4px 14px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #2b5a70 transparent;
   border: 1px solid var(--lf-line); border-radius: 12px; background: #06192699; }
-.hp-lf-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 0; border: 0; border-bottom: 1px solid #173847; background: none; color: #fff; text-align: left; }
+.hp-lf-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #173847; }
+/* The name opens the servings step; + beside it logs one. */
+.hp-lf-pick { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 9px 0; border: 0; background: none; color: #fff; text-align: left; }
 .hp-lf-row:last-child { border-bottom: 0; }
-.hp-lf-row > span { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hp-lf-row > span small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--lf-dim); font-size: 11px; }
-.hp-lf-row > em { flex: none; color: var(--lf-sub); font-size: 13px; font-style: normal; font-variant-numeric: tabular-nums; }
+.hp-lf-pick > span { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-lf-pick > span small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--lf-dim); font-size: 11px; }
+.hp-lf-pick > em { flex: none; color: var(--lf-sub); font-size: 13px; font-style: normal; font-variant-numeric: tabular-nums; }
 .hp-lf-row .hp-lf-star { width: 18px; height: 18px; color: #f6c33a; fill: currentColor; }
 .hp-lf-row .hp-lf-clock { width: 17px; height: 17px; color: var(--lf-dim); }
-.hp-lf-add { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border: 1.5px solid #22d3ee; border-radius: 8px; color: var(--lf-cyan); box-shadow: 0 0 8px #22d3ee44; }
+.hp-lf-add { display: grid; place-items: center; flex: 0 0 32px; height: 32px; padding: 0; background: none; border: 1.5px solid #22d3ee; border-radius: 8px; color: var(--lf-cyan); box-shadow: 0 0 8px #22d3ee44; }
 .hp-lf-add .hp-icon { width: 16px; height: 16px; stroke-width: 2.2; }
-.hp-lf-row:hover .hp-lf-add, .hp-lf-row:focus-visible .hp-lf-add { background: #0e4656; box-shadow: 0 0 14px #22d3ee88; }
-.hp-lf-row:focus-visible { outline: none; }
+.hp-lf-add:hover, .hp-lf-add:focus-visible { background: #0e4656; box-shadow: 0 0 14px #22d3ee88; }
+.hp-lf-pick:hover > span, .hp-lf-pick:focus-visible > span { color: var(--lf-cyan); }
 .hp-lf-empty { padding: 18px 4px; color: var(--lf-dim); font-size: 13px; text-align: center; }
 
 .hp-lf-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 14px; border-top: 1px solid #173847; }
@@ -176,6 +178,48 @@
 .hp-lf-tellway small { font-style: italic; }
 .hp-lf-photo { --way: #a78bfa; }
 .hp-lf-manual { --way: #2dd4bf; }
+
+.hp-lf-find { display: flex; align-items: center; gap: 10px; flex: none; padding: 0 12px; border: 1px solid #2c6a80; border-radius: 10px; background: #04222eaa; color: var(--lf-dim); }
+.hp-lf-find:focus-within { border-color: var(--lf-cyan); box-shadow: 0 0 10px #22d3ee33; }
+.hp-lf-find input { flex: 1; min-width: 0; padding: 10px 0; border: 0; outline: none; background: none; color: #e6f3f9; font-size: 15px; }
+.hp-lf-results { height: 300px; align-content: start; }
+.hp-lf-results h3 { padding-top: 10px; color: var(--lf-dim); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.hp-lf-results .hp-lf-ask { width: 17px; height: 17px; color: var(--lf-cyan); }
+
+.hp-lf-portion { display: grid; gap: 14px; min-height: 0; overflow-y: auto; }
+.hp-lf-portion > strong { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.hp-lf-size { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 14px; }
+.hp-lf-size small { display: block; margin-bottom: 5px; color: var(--lf-dim); font-size: 11px; }
+.hp-lf-size p { padding: 9px 0; font-size: 14px; }
+.hp-lf-size select { width: 100%; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid #2c6a80; border-radius: 8px; background: #04222e; color: #dcecf6; font: inherit; font-size: 14px; }
+.hp-lf-portion dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--lf-line); border-radius: 12px; background: var(--lf-line); }
+.hp-lf-portion dl div { padding: 10px 12px; background: #061926; }
+.hp-lf-portion dt { color: var(--lf-dim); font-size: 11px; }
+.hp-lf-portion dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hp-lf-go { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hp-lf-go button[type="submit"] { padding: 9px 18px; border: 1px solid #2c8db0; border-radius: 8px; background: #0f3a52; color: #e6f4ff; }
+.hp-lf-go button[type="submit"]:disabled { opacity: .5; }
+.hp-lf-go button.hp-link { padding: 6px 4px; background: none; }
+
+.hp-servings { display: grid; grid-template-columns: 38px 52px 38px; height: 38px; overflow: hidden; border: 1px solid #2c6a80; border-radius: 8px; background: #04222eaa; }
+.hp-servings button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 0; background: none; color: #7fe3f5; }
+.hp-servings button:hover { background: #0e4656; }
+.hp-servings button:disabled { opacity: .35; }
+.hp-servings .hp-icon { width: 14px; height: 14px; }
+.hp-servings input, .hp-form .hp-servings input { min-width: 0; width: 100%; padding: 0; border: 0; border-inline: 1px solid #2c6a80; border-radius: 0; background: none; color: #fff; font-size: 15px; text-align: center; }
+.hp-servings-field { display: grid; justify-items: start; gap: 5px; color: #9bb7c9; font-size: 11px; }
+.hp-each { color: #8ba6b8; font-size: 12px; }
+.hp-each b { color: #dcecf6; font-weight: 600; }
+.hp-more-nutrients summary { color: #7fd8e6; font-size: 12px; cursor: pointer; }
+.hp-more-nutrients > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+
+/* Sodium and fiber for a day (SodiumFiber) */
+.hp-nutrients { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.hp-nutrients li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; justify-content: space-between; padding: 8px 12px; border: 1px solid #1f4a60; border-radius: 10px; background: #06192699; font-size: 13px; }
+.hp-nutrients span { color: #a7bdd2; }
+.hp-nutrients b { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hp-nutrients small { flex-basis: 100%; color: #7d93aa; font-size: 11px; }
+.hp-nutrients .hp-over { color: #ffb366; }
 
 .hp-lf-tell { display: grid; gap: 10px; }
 .hp-lf-tell label { color: var(--lf-dim); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
@@ -192,7 +236,8 @@
   .hp-lf-head h2 { font-size: 19px; }
   .hp-lf-badge { flex-basis: 42px; height: 42px; }
   .hp-lf-list { padding: 2px 10px; }
-  .hp-lf-row { gap: 10px; }
+  .hp-lf-row, .hp-lf-pick { gap: 10px; }
+  .hp-nutrients li { padding: 8px 10px; }
   .hp-lf-ways { gap: 8px; }
   .hp-lf-way { padding: 12px 6px 10px; }
   .hp-lf-way strong { font-size: 13px; }
@@ -305,6 +350,8 @@ em.hp-tone-idle { color: var(--hp-dim); } .hp-tone-dot.hp-tone-idle { background
   .hp-progress-side { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .hp-tabs { display: flex; } .hp-tabs button { flex: 1; padding: 7px 4px; font-size: 13px; }
   .hp-form { grid-template-columns: minmax(0, 1fr); }
+  /* Food forms are short numbers: two to a row keeps them on one screen. */
+  .hp-form.hp-food-edit, .hp-form.hp-food-manual { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hp-week-editor fieldset { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr); }
   .hp-week-editor fieldset input:nth-of-type(3) { grid-column: 2 / -1; }
 }

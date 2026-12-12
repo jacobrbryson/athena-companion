@@ -1078,12 +1078,14 @@ function mockWorkouts() {
 
 /** The Health page's plan (training program + nutrition), seeded to week 2 of a hypertrophy block. */
 type MockPlanSession = { uuid: string; weekday: number; kind: string; title: string; focus: string | null; detail: string | null; exercises: string[] };
+/** Sodium and fiber stand in for every nutrient beyond the macros. */
+type MockNutrients = { sodium_mg?: number | null; fiber_g?: number | null; portions?: number };
 type MockPlanState = {
   program: { uuid: string; name: string; goal: string | null; starts_on: string; weeks: number; sessions: MockPlanSession[] } | null;
   marks: Record<string, string>;
   targets: Record<string, number | null> | null;
-  entries: { uuid: string; eaten_on: string; label: string; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; water_oz: number | null; source?: string; serving?: string | null; barcode?: string | null; created_at: string }[];
-  favorites?: { uuid: string; label: string; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; water_oz: number | null; serving: string | null; barcode: string | null }[];
+  entries: ({ uuid: string; eaten_on: string; label: string; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; water_oz: number | null; source?: string; serving?: string | null; barcode?: string | null; created_at: string } & MockNutrients)[];
+  favorites?: ({ uuid: string; label: string; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; water_oz: number | null; serving: string | null; barcode: string | null } & MockNutrients)[];
 };
 const planDay = (d: Date) => d.toLocaleDateString('en-CA');
 const planAdd = (date: string, days: number) => new Date(Date.parse(`${date}T12:00:00Z`) + days * DAY).toISOString().slice(0, 10);
@@ -1108,13 +1110,13 @@ function mockPlanState(): MockPlanState {
       ],
     },
     marks: { [`ses-0:${planMonday(today)}`]: 'done' },
-    targets: { calories: 2900, protein_g: 185, carbs_g: 350, fat_g: 80, water_oz: 100, sleep_hours: 8.5, target_weight_kg: 79, start_weight_kg: 84, target_body_fat_percent: 14, start_body_fat_percent: 17, target_lean_mass_kg: 70, start_lean_mass_kg: 68 },
+    targets: { calories: 2900, protein_g: 185, carbs_g: 350, fat_g: 80, water_oz: 100, sodium_mg: 2300, fiber_g: 35, sleep_hours: 8.5, target_weight_kg: 79, start_weight_kg: 84, target_body_fat_percent: 14, start_body_fat_percent: 17, target_lean_mass_kg: 70, start_lean_mass_kg: 68 },
     entries: [
-      { uuid: 'food-1', eaten_on: today, label: 'Eggs, oats and berries', calories: 640, protein_g: 42, carbs_g: 78, fat_g: 20, water_oz: 16, created_at: at(7) },
-      { uuid: 'food-2', eaten_on: today, label: 'Chicken rice bowl', calories: 780, protein_g: 56, carbs_g: 96, fat_g: 24, water_oz: 24, created_at: at(12) },
-      { uuid: 'food-3', eaten_on: today, label: 'Protein shake', calories: 320, protein_g: 50, carbs_g: 30, fat_g: 6, water_oz: 12, created_at: at(15) },
+      { uuid: 'food-1', eaten_on: today, label: 'Eggs, oats and berries', calories: 640, protein_g: 42, carbs_g: 78, fat_g: 20, water_oz: 16, sodium_mg: 380, fiber_g: 11, created_at: at(7) },
+      { uuid: 'food-2', eaten_on: today, label: 'Chicken rice bowl', calories: 780, protein_g: 56, carbs_g: 96, fat_g: 24, water_oz: 24, sodium_mg: 980, fiber_g: 6, created_at: at(12) },
+      { uuid: 'food-3', eaten_on: today, label: 'Protein shake', calories: 320, protein_g: 50, carbs_g: 30, fat_g: 6, water_oz: 12, sodium_mg: 240, fiber_g: 2, created_at: at(15) },
       { uuid: 'food-4', eaten_on: today, label: 'Bagel and peanut butter', calories: 600, protein_g: 20, carbs_g: 106, fat_g: 22, water_oz: null, created_at: at(17) },
-      ...[1, 2, 3, 4, 5, 6].map(d => ({ uuid: `food-past-${d}`, eaten_on: planAdd(today, -d), label: 'Logged day', calories: 2500 + ((d * 173) % 500), protein_g: 160 + ((d * 7) % 30), carbs_g: 300 + ((d * 19) % 60), fat_g: 70 + ((d * 5) % 15), water_oz: 80 + ((d * 9) % 30), created_at: new Date(Date.now() - d * DAY).toISOString() })),
+      ...[1, 2, 3, 4, 5, 6].map(d => ({ uuid: `food-past-${d}`, eaten_on: planAdd(today, -d), label: 'Logged day', calories: 2500 + ((d * 173) % 500), protein_g: 160 + ((d * 7) % 30), carbs_g: 300 + ((d * 19) % 60), fat_g: 70 + ((d * 5) % 15), water_oz: 80 + ((d * 9) % 30), ...(d % 4 ? { sodium_mg: 2000 + ((d * 211) % 900), fiber_g: 22 + ((d * 5) % 14) } : {}), created_at: new Date(Date.now() - d * DAY).toISOString() })),
     ],
   };
 }
@@ -1137,6 +1139,18 @@ function mockProgram(state: MockPlanState, today: string) {
     }),
   };
 }
+/** A row as the one serving it came from. */
+const mockServing = (e: any) => {
+  const each = (v: number | null | undefined) => (v == null ? null : Math.round((v / (e.portions || 1)) * 10) / 10);
+  return { uuid: e.uuid, label: e.label, calories: each(e.calories), protein_g: each(e.protein_g), carbs_g: each(e.carbs_g), fat_g: each(e.fat_g), water_oz: each(e.water_oz), sodium_mg: each(e.sodium_mg), fiber_g: each(e.fiber_g), serving: e.serving || null, barcode: e.barcode || null };
+};
+function mockNutrients(rows: MockPlanState['entries']) {
+  const foods = rows.filter(e => e.calories != null);
+  return Object.fromEntries((['sodium_mg', 'fiber_g'] as const).flatMap(k => {
+    const known = foods.filter(e => e[k] != null);
+    return known.length ? [[k, { total: known.reduce((n, e) => n + e[k]!, 0), known: known.length, foods: foods.length }]] : [];
+  }));
+}
 function mockNutrition(state: MockPlanState, today: string) {
   const fields = ['calories', 'protein_g', 'carbs_g', 'fat_g', 'water_oz'] as const;
   const totals = (rows: MockPlanState['entries']) => Object.fromEntries(fields.map(f => [f, rows.reduce((n, e) => n + (e[f] || 0), 0)]));
@@ -1146,8 +1160,8 @@ function mockNutrition(state: MockPlanState, today: string) {
   const seen = new Set(favorites.map(f => f.label.trim().toLowerCase()));
   const recent = [...state.entries].sort((a, b) => (a.eaten_on === b.eaten_on ? b.created_at.localeCompare(a.created_at) : b.eaten_on.localeCompare(a.eaten_on)))
     .filter(e => { const k = e.label.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 25)
-    .map(e => ({ uuid: e.uuid, label: e.label, calories: e.calories, protein_g: e.protein_g, carbs_g: e.carbs_g, fat_g: e.fat_g, water_oz: e.water_oz, serving: e.serving || null, barcode: e.barcode || null }));
-  return { date: today, favorites, recent, entries: todays, totals: totals(todays), days: Array.from({ length: 7 }, (_, i) => { const date = planAdd(today, i - 6); const rows = state.entries.filter(e => e.eaten_on === date); return { date, logged: rows.length > 0, totals: totals(rows) }; }) };
+    .map(mockServing);
+  return { date: today, favorites, recent, entries: todays, totals: totals(todays), nutrients: mockNutrients(todays as MockPlanState['entries']), days: Array.from({ length: 7 }, (_, i) => { const date = planAdd(today, i - 6); const rows = state.entries.filter(e => e.eaten_on === date); return { date, logged: rows.length > 0, totals: totals(rows), nutrients: mockNutrients(rows) }; }) };
 }
 
 /** A cooling week in Troutman with the first frost on the third night, in local time. */
@@ -1576,7 +1590,7 @@ async function route(method: string, path: string, body?: any): Promise<any> {
         sentence: `You logged about 2,180 calories a day while your weight fell about 0.5 lb a week, so about 2,450 would hold it (30 days, 26 weigh-ins). After your lightest days (under about 1,900 calories), ${onFitbit ? 'overnight HRV averaged 41 ms, 5 ms' : 'recovery averaged 58%, 8 points'} lower than after your other days (10 vs. 21 nights). Only as good as the log, and a pattern rather than proof of cause.` },
     ] };
   }
-  if (p.startsWith('/api/v1/dashboard/health/plan') || p.startsWith('/api/v1/dashboard/health/program') || p.startsWith('/api/v1/dashboard/health/targets') || p.startsWith('/api/v1/dashboard/health/nutrition') || p.startsWith('/api/v1/dashboard/health/favorites')) {
+  if (p.startsWith('/api/v1/dashboard/health/plan') || p.startsWith('/api/v1/dashboard/health/program') || p.startsWith('/api/v1/dashboard/health/targets') || p.startsWith('/api/v1/dashboard/health/nutrition') || p.startsWith('/api/v1/dashboard/health/favorites') || p.startsWith('/api/v1/dashboard/health/foods')) {
     const state = mockPlanState();
     const today = url.searchParams.get('today') || body?.today || planDay(new Date());
     if (p === '/api/v1/dashboard/health/plan') return { program: mockProgram(state, today), targets: state.targets, nutrition: mockNutrition(state, today) };
@@ -1603,10 +1617,27 @@ async function route(method: string, path: string, body?: any): Promise<any> {
       return { program: mockProgram(state, today) };
     }
     if (p === '/api/v1/dashboard/health/targets') { state.targets = { ...state.targets, ...body }; savePlan(state); return { targets: state.targets }; }
-    const food = (b: any) => ({ label: b.label || 'Water', calories: b.calories ?? null, protein_g: b.protein_g ?? null, carbs_g: b.carbs_g ?? null, fat_g: b.fat_g ?? null, water_oz: b.water_oz ?? null, serving: b.serving ?? null, barcode: b.barcode ?? null });
+    const food = (b: any) => ({ label: b.label || 'Water', calories: b.calories ?? null, protein_g: b.protein_g ?? null, carbs_g: b.carbs_g ?? null, fat_g: b.fat_g ?? null, water_oz: b.water_oz ?? null, serving: b.serving ?? null, barcode: b.barcode ?? null, sodium_mg: b.sodium_mg ?? null, fiber_g: b.fiber_g ?? null, portions: b.portions ?? 1 });
+    // ?q= over older foods and a few USDA ones; "fail" and "off" preview the other outcomes.
+    if (p === '/api/v1/dashboard/health/foods/search') {
+      await wait(500);
+      const q = (url.searchParams.get('q') || '').toLowerCase();
+      const has = (label: string) => q.split(/\s+/).every(w => label.toLowerCase().includes(w));
+      const status = q.length < 3 ? 'short' : q === 'fail' ? 'failed' : q === 'off' ? 'off' : 'ok';
+      const usda = (id: number, label: string, brand: string | null, portions: [string, number][], n: [number, number, number, number, number | null, number | null]) =>
+        ({ id, label, brand, barcode: null, unit: 'g', portions: [...portions, ['100 g', 100] as [string, number]].map(([name, amount]) => ({ name, amount })), per100: { calories: n[0], protein_g: n[1], carbs_g: n[2], fat_g: n[3], sodium_mg: n[4], fiber_g: n[5] } });
+      const foods = [
+        usda(1, 'Egg, whole, boiled or poached', null, [['1 egg', 50], ['1 cup', 135]], [143, 12.5, 0.7, 9.6, 129, 0]),
+        usda(2, 'Lasagna, with meat', null, [['1 piece', 206], ['1 cup', 250]], [135, 8, 11.6, 6.3, 305, 1.1]),
+        usda(3, 'Lasagna With Meat & Sauce, Family Size', 'Great Value', [['1 cup', 227]], [132, 7.5, 14.5, 4.8, 361, 1.3]),
+        usda(4, 'Banana, raw', null, [['1 medium', 126], ['1 large', 152]], [97, 0.7, 23, 0.3, 0, 1.7]),
+        usda(5, 'Yogurt, Greek, nonfat milk, plain', null, [['1 container (5.3 oz)', 150]], [61, 10.3, 3.6, 0.4, 36, 0]),
+      ].filter(f => has(`${f.brand || ''} ${f.label}`));
+      return { mine: state.entries.filter(e => has(e.label)).filter((e, i, all) => all.findIndex(x => x.label === e.label) === i).map(mockServing), usda: { status, foods: status === 'ok' ? foods : [] } };
+    }
     const star = (b: any) => {
       const favs = (state.favorites ||= []).filter(f => f.label.toLowerCase() !== String(b.label).toLowerCase());
-      state.favorites = [...favs, { uuid: `fav-${Date.now()}`, ...food(b) }].sort((a, c) => a.label.localeCompare(c.label));
+      state.favorites = [...favs, { ...mockServing(food(b)), uuid: `fav-${Date.now()}` }].sort((a, c) => a.label.localeCompare(c.label));
     };
     const log = (b: any, source: string) => { const e = { uuid: `food-${Date.now()}`, eaten_on: b.eaten_on || today, source, ...food(b), created_at: new Date().toISOString() }; state.entries.push(e); return e; };
     if (p === '/api/v1/dashboard/health/nutrition' && method === 'POST') {
@@ -1628,7 +1659,7 @@ async function route(method: string, path: string, body?: any): Promise<any> {
       const days = Array.from({ length: 93 }, (_, i) => {
         const date = planAdd(today, i - 92);
         const d = mockNutrition(state, date);
-        return { date, logged: d.entries.some(e => e.calories != null || e.protein_g != null), totals: d.totals };
+        return { date, logged: d.entries.some(e => e.calories != null || e.protein_g != null), totals: d.totals, nutrients: d.nutrients };
       });
       let streak = 0;
       for (let i = days[92].logged ? 92 : 91; i >= 0 && days[i].logged; i--) streak++;
@@ -1659,7 +1690,7 @@ async function route(method: string, path: string, body?: any): Promise<any> {
       if (!e) fail(404, 'Not found.');
       const fav = state.favorites?.find(f => f.label.toLowerCase() === e!.label.toLowerCase());
       Object.assign(e!, food(body), { barcode: e!.barcode ?? null });
-      if (fav) Object.assign(fav, food(body), { barcode: fav.barcode });
+      if (fav) Object.assign(fav, mockServing(food(body)), { uuid: fav.uuid, barcode: fav.barcode });
       savePlan(state);
       return { nutrition: mockNutrition(state, today) };
     }
@@ -1667,7 +1698,9 @@ async function route(method: string, path: string, body?: any): Promise<any> {
     if (p.endsWith('/log') && p.startsWith('/api/v1/dashboard/health/favorites/')) {
       const fav = state.favorites?.find(f => f.uuid === decodeURIComponent(p.split('/')[6]));
       if (!fav) fail(404, 'Not found.');
-      log({ ...fav, eaten_on: body.eaten_on }, 'favorite');
+      const n = body.portions || 1;
+      const times = (v: number | null | undefined) => (v == null ? null : Math.round(v * n * 10) / 10);
+      log({ ...fav!, calories: times(fav!.calories), protein_g: times(fav!.protein_g), carbs_g: times(fav!.carbs_g), fat_g: times(fav!.fat_g), water_oz: times(fav!.water_oz), sodium_mg: times(fav!.sodium_mg), fiber_g: times(fav!.fiber_g), portions: n, eaten_on: body.eaten_on }, 'favorite');
       savePlan(state);
       return { nutrition: mockNutrition(state, today) };
     }

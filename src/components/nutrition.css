@@ -132,6 +132,12 @@
 .nut-month strong i { font-size: 14px; font-style: normal; font-weight: 400; }
 .nut-streak small, .nut-month small { color: var(--hp-sub); font-size: 12px; }
 .nut-month { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.nut-averages { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #1d3f57; }
+.nut-averages li + li { padding-left: 14px; border-left: 1px solid #1d3f57; }
+.nut-averages span, .nut-averages small { display: block; color: var(--hp-sub); font-size: 12px; }
+.nut-averages strong { display: block; font-size: 16px; font-weight: 600; }
+.nut-averages strong i { font-size: 12px; font-style: normal; font-weight: 400; }
+.nut-today .hp-nutrients { margin-top: 12px; }
 .nut-month > div + div { padding-left: 14px; border-left: 1px solid #1d3f57; }
 .nut-plan { display: grid; align-items: center; }
 .nut-plan button { display: flex; align-items: center; gap: 16px; width: 100%; padding: 18px; border: 1px solid #2aa9c8; border-radius: 12px; background: linear-gradient(150deg, #0d3346, #07202f); color: inherit; text-align: left; box-shadow: 0 0 18px #22d3ee22; }

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RecoveryDay, WeighIn } from '../api/dashboard';
-import { healthPlanApi, localDay, type HealthPlan, type EntrySource, type EntryDraft, type NutritionDay, type NutritionEntry, type NutritionFavorite, type ScanResult, type NutritionTargets, type ProgramDraft, type ProgramSession, type SessionKind, type TrainingProgram } from '../api/healthPlan';
+import { healthPlanApi, localDay, type FoodNutrients, type FoodSearch, type HealthPlan, type NutrientSums, type UsdaFood, type EntrySource, type EntryDraft, type NutritionDay, type NutritionEntry, type NutritionFavorite, type ScanResult, type NutritionTargets, type ProgramDraft, type ProgramSession, type SessionKind, type TrainingProgram } from '../api/healthPlan';
 import { workoutsApi, type Workout } from '../api/workouts';
 import { PageHeader } from './PageHeader';
 import { downscale } from './photoStore';
 import { Ecg, useLiveHeartRate } from './Ecg';
 import { createPortal } from 'react-dom';
+import { FOOD_NUMBERS, scaleFood, type FoodNumber } from './nutritionMath';
 import './health.css';
 // The Today's Food sidebar wears the Family editor's drawer shell (fme-*).
 import './familyEditor.css';
@@ -92,6 +93,7 @@ const PATHS: Record<string, ReactNode> = {
   up: <path d="M12 19V5M6 11l6-6 6 6" />,
   down: <path d="M12 5v14M6 13l6 6 6-6" />,
   minus: <path d="M6 12h12" />,
+  search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
   // The Calendar page (CalendarPage.tsx) draws from the same set.
   calendar: <><rect x="4" y="5" width="16" height="15" rx="2.5" /><path d="M4 10h16M8.5 3v4M15.5 3v4" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
@@ -513,18 +515,66 @@ async function readBarcode(file: Blob): Promise<string | null> {
 
 export const kcalOf = (f: { calories: number | null }) => (f.calories != null ? `${f.calories} kcal` : '');
 
+/** A food whose servings are being chosen. */
+type Picked = { food: NutritionFavorite; favorite?: boolean; usda?: UsdaFood };
+
+const NUTRIENT_LABELS = [['sodium_mg', 'Sodium', 'mg'], ['fiber_g', 'Fiber', 'g']] as const;
+export const nutrientsOf = (f: FoodNutrients): FoodNutrients => ({ fiber_g: f.fiber_g, sugar_g: f.sugar_g, sat_fat_g: f.sat_fat_g, sodium_mg: f.sodium_mg, potassium_mg: f.potassium_mg, caffeine_mg: f.caffeine_mg, alcohol_g: f.alcohol_g, micros: f.micros });
+const usdaName = (f: UsdaFood) => (f.brand && !f.label.toLowerCase().includes(f.brand.toLowerCase()) ? `${f.brand} ${f.label}` : f.label).slice(0, 120);
+const portionName = (p: UsdaFood['portions'][number], unit: string) => (p.name === `${p.amount} ${unit}` ? p.name : `${p.name} (${p.amount} ${unit})`);
+const hasWords = (label: string, words: string[]) => { const l = label.toLowerCase(); return words.every(w => l.includes(w)); };
+const validServings = (v: string) => { const n = Number(v); return v.trim() && n >= 0.1 && n <= 100 ? n : null; };
+
+/** How many servings: − and + by whole ones (down to a half), or typed. */
+function ServingsInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const n = Number(value) || 0;
+  return <div className="hp-servings">
+    <button type="button" aria-label="Fewer servings" disabled={n <= 0.5} onClick={() => onChange(String(n <= 1 ? 0.5 : Math.ceil(n) - 1))}><Icon name="minus" /></button>
+    <input inputMode="decimal" value={value} onChange={e => onChange(e.target.value)} aria-label="Servings" />
+    <button type="button" aria-label="More servings" onClick={() => onChange(String(Math.min(100, Math.floor(n) + 1)))}><Icon name="plus" /></button>
+  </div>;
+}
+
+/** Before a food is logged: how much of it, with the numbers as they'll be logged. */
+function PortionStep({ pick, onBack, onLog }: { pick: Picked; onBack: () => void; onLog: (servings: number, draft: EntryDraft) => void }) {
+  const [count, setCount] = useState('1');
+  const [size, setSize] = useState(0);
+  const { food, usda } = pick;
+  const servings = validServings(count);
+  const portion = usda?.portions[size];
+  const numbers = usda && portion ? scaleFood(usda.per100, (portion.amount / 100) * (servings ?? 0)) : scaleFood(food, servings ?? 0);
+  const serving = usda && portion ? portionName(portion, usda.unit) : food.serving;
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (servings) onLog(servings, { label: food.label, serving, barcode: food.barcode, source: usda ? 'usda' : 'manual', portions: servings, ...numbers });
+  };
+  return <form className="hp-lf-portion" onSubmit={submit}>
+    <strong>{food.label}</strong>
+    <div className="hp-lf-size">
+      {usda ? <label><small>Serving size</small><select value={size} onChange={e => setSize(Number(e.target.value))}>{usda.portions.map((p, i) => <option key={i} value={i}>{portionName(p, usda.unit)}</option>)}</select></label>
+        : <div><small>Serving size</small><p>{serving || '1 serving'}</p></div>}
+      <div><small>Servings</small><ServingsInput value={count} onChange={setCount} /></div>
+    </div>
+    <dl>{([['Calories', numbers.calories, ''], ['Protein', numbers.protein_g, ' g'], ['Carbs', numbers.carbs_g, ' g'], ['Fat', numbers.fat_g, ' g'], ['Sodium', numbers.sodium_mg, ' mg'], ['Fiber', numbers.fiber_g, ' g']] as const)
+      .map(([name, v, unit]) => <div key={name}><dt>{name}</dt><dd>{v == null || !servings ? '—' : `${v.toLocaleString()}${unit}`}</dd></div>)}</dl>
+    <div className="hp-lf-go"><button type="button" className="hp-link" onClick={onBack}>Back</button><button type="submit" disabled={!servings}>Log it <span>↗</span></button></div>
+  </form>;
+}
+
 /**
- * The Log food dialog (owner's 2026-11-18 mockup): Favorites and Recent tabs,
- * then Tell Athena, Take a picture and Manual entry as three tiles. Shared by
+ * The Log food dialog (owner's 2026-11-18 mockup): a search bar over their own
+ * foods and USDA's (2026-12-12), Favorites and Recent tabs, then Tell Athena, Take a picture and Manual entry as three tiles. Shared by
  * the Nutrition card and the food log's Add Food so the two can't drift apart;
  * what each choice does is the caller's. Portalled to <body> as a centred
  * dialog, so a glass panel's backdrop-filter can't trap or clip it.
  */
-function LogFoodMenu({ label, busy, disabled, down, buttonClass, favorites, recent, onFavorite, onRecent, onTell, onPhoto, onManual }: {
+function LogFoodMenu({ label, busy, disabled, down, buttonClass, favorites, recent, onFavorite, onEntry, onTell, onPhoto, onManual }: {
   label: ReactNode; busy: string | null; disabled?: boolean; down?: boolean; buttonClass?: string;
-  favorites?: NutritionFavorite[]; onFavorite?: (uuid: string) => void;
-  /** The last distinct foods logged that aren't starred; tapping one logs it again. */
-  recent?: NutritionFavorite[]; onRecent?: (food: NutritionFavorite) => void;
+  favorites: NutritionFavorite[]; onFavorite: (uuid: string, servings: number) => void;
+  /** The last distinct foods logged that aren't starred. */
+  recent: NutritionFavorite[];
+  /** Log a recent or a USDA food, its numbers already for the servings picked. */
+  onEntry: (draft: EntryDraft) => void;
   /** Resolves true when it logged, so the box can clear. */
   onTell: (text: string) => Promise<boolean>; onPhoto: (file: File) => void; onManual: () => void;
 }) {
@@ -533,26 +583,75 @@ function LogFoodMenu({ label, busy, disabled, down, buttonClass, favorites, rece
   // "Tell Athena" turns the dialog's body into a one-line box: what you ate, in your words.
   const [telling, setTelling] = useState(false);
   const [told, setTold] = useState('');
+  const [find, setFind] = useState('');
+  const [found, setFound] = useState<{ q: string; result: FoodSearch | null } | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
+  const query = find.trim().replace(/\s+/g, ' ');
+  // Favorites and recents match as they type; older foods and USDA's follow once they pause.
   useEffect(() => {
-    if (!menu) { setTelling(false); return; }
+    if (query.length < 2) { setFound(null); return; }
+    let alive = true;
+    const timer = setTimeout(() => {
+      healthPlanApi.searchFoods(query).then(result => { if (alive) setFound({ q: query, result }); }, () => { if (alive) setFound({ q: query, result: null }); });
+    }, 300);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [query]);
+  useEffect(() => {
+    if (!menu) { setTelling(false); setPicked(null); setFind(''); return; }
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setMenu(false); } };
     window.addEventListener('keydown', esc, true);
     return () => window.removeEventListener('keydown', esc, true);
   }, [menu]);
-  const tell = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = told.trim();
+  const tell = async (said: string) => {
+    const text = said.trim();
     if (!text) return;
     setMenu(false);
     if (await onTell(text)) setTold('');
   };
-  const lists = !!(favorites && onFavorite);
-  const rows = tab === 'favorites' ? favorites || [] : recent || [];
-  const pick = (f: NutritionFavorite) => {
+  const log = (p: Picked, servings: number, draft: EntryDraft) => {
     setMenu(false);
-    if (tab === 'favorites') onFavorite?.(f.uuid); else onRecent?.(f);
+    if (p.favorite) onFavorite(p.food.uuid, servings); else onEntry(draft);
   };
+  const words = query.toLowerCase().split(' ');
+  const starred = new Set(favorites.map(f => f.uuid));
+  const near = [...favorites, ...recent].filter(f => hasWords(f.label, words));
+  const nearNames = new Set(near.map(f => f.label.trim().toLowerCase()));
+  const mine = [...near, ...(found?.result?.mine || []).filter(f => hasWords(f.label, words) && !nearNames.has(f.label.trim().toLowerCase()))].slice(0, 12);
+  const usda = found?.q === query ? found.result?.usda : undefined;
+  const waiting = query.length >= 2 && found?.q !== query;
+  const rows = tab === 'favorites' ? favorites : recent;
+  // The name opens the servings step; + logs one serving straight away.
+  const row = (f: NutritionFavorite) => {
+    const p: Picked = { food: f, favorite: starred.has(f.uuid) };
+    return <div key={f.uuid} className="hp-lf-row">
+      <button type="button" className="hp-lf-pick" onClick={() => setPicked(p)} aria-label={`Choose servings of ${f.label}${f.calories != null ? `, ${f.calories} kcal each` : ''}`}>
+        <Icon name={p.favorite ? 'star' : 'clock'} className={p.favorite ? 'hp-lf-star' : 'hp-lf-clock'} />
+        <span>{f.label}{f.serving && <small>{f.serving}</small>}</span>
+        <em>{kcalOf(f)}</em>
+      </button>
+      <button type="button" className="hp-lf-add" onClick={() => log(p, 1, recentEntry(f))} aria-label={`Log one serving of ${f.label}`} title="Log one serving"><Icon name="plus" /></button>
+    </div>;
+  };
+  const usdaRow = (u: UsdaFood) => {
+    const p = u.portions[0];
+    const food = { uuid: `usda-${u.id}`, label: usdaName(u), serving: portionName(p, u.unit), barcode: u.barcode, ...scaleFood(u.per100, p.amount / 100) };
+    return <div key={food.uuid} className="hp-lf-row">
+      <button type="button" className="hp-lf-pick" onClick={() => setPicked({ food, usda: u })} aria-label={`Choose servings of ${food.label}, ${food.calories} kcal each`}>
+        <span>{food.label}<small>{food.serving}</small></span><em>{kcalOf(food)}</em><Icon name="chevron" className="hp-lf-clock" />
+      </button>
+    </div>;
+  };
+  const results = () => <div className="hp-lf-list hp-lf-results" aria-busy={waiting}>
+    {mine.length > 0 && <><h3>Yours</h3>{mine.map(row)}</>}
+    {!!usda?.foods.length && <><h3>USDA</h3>{usda.foods.map(usdaRow)}</>}
+    {waiting ? <p className="hp-lf-empty">Searching…</p>
+      : query.length < 3 ? !mine.length && <p className="hp-lf-empty">Keep typing…</p>
+        : !usda || usda.status === 'failed' ? <p className="hp-lf-empty">USDA’s foods couldn’t be searched just now.</p>
+          : usda.status === 'off' ? <p className="hp-lf-empty">USDA search isn’t set up on this server yet.</p>
+            : !mine.length && !usda.foods.length && <p className="hp-lf-empty">No match.</p>}
+    {query.length >= 3 && <div className="hp-lf-row"><button type="button" className="hp-lf-pick" onClick={() => void tell(query)}><Icon name="speech" className="hp-lf-ask" /><span>Ask Athena to look up “{query}”</span></button></div>}
+  </div>;
   return <div className="hp-menu-wrap">
     <button type="button" className={buttonClass ?? (down ? 'hp-new-record' : undefined)} aria-haspopup="dialog" aria-expanded={menu} disabled={!!busy || disabled} onClick={() => setMenu(m => !m)}><Icon name="plus" /> {busy || label} <Icon name="down" className="hp-caret" /></button>
     {menu && createPortal(<div className="hp-lf" role="dialog" aria-modal="true" aria-labelledby="hp-lf-title">
@@ -567,24 +666,20 @@ function LogFoodMenu({ label, busy, disabled, down, buttonClass, favorites, rece
             <path d="M40 104 C130 98 200 80 270 72 S360 52 400 36" />
           </svg>
         </header>
-        {telling ? <form className="hp-lf-tell" onSubmit={tell}>
+        {telling ? <form className="hp-lf-tell" onSubmit={e => { e.preventDefault(); void tell(told); }}>
           <label htmlFor="hp-tell-input">Tell Athena what you ate</label>
           <input id="hp-tell-input" autoFocus value={told} onChange={e => setTold(e.target.value)} placeholder="Big Mac from McDonald’s" maxLength={200} enterKeyHint="send" />
           <div><button type="button" className="hp-link" onClick={() => setTelling(false)}>Back</button><button type="submit" className="dashboard-chat-cta" disabled={!told.trim()}>Log it <span>↗</span></button></div>
-        </form> : <>
-          {lists && <>
+        </form> : picked ? <PortionStep pick={picked} onBack={() => setPicked(null)} onLog={(n, draft) => log(picked, n, draft)} /> : <>
+          <label className="hp-lf-find"><Icon name="search" /><input type="search" value={find} onChange={e => setFind(e.target.value)} placeholder="Search your foods and USDA" aria-label="Search foods" maxLength={80} enterKeyHint="search" autoComplete="off" /></label>
+          {query ? results() : <>
             <div className="hp-lf-tabs" role="tablist" aria-label="Foods">
               <button type="button" role="tab" aria-selected={tab === 'favorites'} onClick={() => setTab('favorites')}><Icon name="star" />Favorites</button>
               <button type="button" role="tab" aria-selected={tab === 'recent'} onClick={() => setTab('recent')}><Icon name="clock" />Recent</button>
             </div>
             {/* Only the list scrolls; the three ways to log below stay put. */}
             <div className="hp-lf-list" role="tabpanel">
-              {rows.length ? rows.map(f => <button key={f.uuid} type="button" className="hp-lf-row" onClick={() => pick(f)} aria-label={`Log ${f.label}${f.calories != null ? `, ${f.calories} kcal` : ''}`}>
-                <Icon name={tab === 'favorites' ? 'star' : 'clock'} className={tab === 'favorites' ? 'hp-lf-star' : 'hp-lf-clock'} />
-                <span>{f.label}{f.serving && <small>{f.serving}</small>}</span>
-                <em>{kcalOf(f)}</em>
-                <i className="hp-lf-add"><Icon name="plus" /></i>
-              </button>) : <p className="hp-lf-empty">{tab === 'favorites' ? 'Star a food in Today’s list to keep it here.' : 'Foods you log show up here.'}</p>}
+              {rows.length ? rows.map(row) : <p className="hp-lf-empty">{tab === 'favorites' ? 'Star a food in Today’s list to keep it here.' : 'Foods you log show up here.'}</p>}
             </div>
           </>}
           <div className="hp-lf-ways">
@@ -599,10 +694,22 @@ function LogFoodMenu({ label, busy, disabled, down, buttonClass, favorites, rece
   </div>;
 }
 
-/** A recent food, logged again as a plain entry. */
-export const recentEntry = (f: NutritionFavorite, eatenOn?: string): EntryDraft => ({
-  label: f.label, serving: f.serving, calories: f.calories, protein_g: f.protein_g, carbs_g: f.carbs_g, fat_g: f.fat_g, water_oz: f.water_oz, barcode: f.barcode, source: 'manual', ...(eatenOn ? { eaten_on: eatenOn } : {}),
+/** One serving of a recent food, logged again as a plain entry. */
+export const recentEntry = (f: NutritionFavorite): EntryDraft => ({
+  label: f.label, serving: f.serving, calories: f.calories, protein_g: f.protein_g, carbs_g: f.carbs_g, fat_g: f.fat_g, water_oz: f.water_oz, barcode: f.barcode, source: 'manual', ...nutrientsOf(f),
 });
+
+/** Sodium and fiber for a day, and how much of the day's food they cover. Nothing on a server that doesn't keep them. */
+export function SodiumFiber({ sums, targets }: { sums: NutrientSums | undefined; targets: NutritionTargets | null }) {
+  if (!sums) return null;
+  return <ul className="hp-nutrients">{NUTRIENT_LABELS.map(([key, name, unit]) => {
+    const n = sums[key];
+    const target = targets?.[key];
+    const over = key === 'sodium_mg' && !!n && !!target && n.total > target;
+    return <li key={key}><span>{name}</span><b className={over ? 'hp-over' : undefined}>{n ? Math.round(n.total).toLocaleString() : '—'}{target ? ` / ${Math.round(target).toLocaleString()}` : ''} {unit}</b>
+      <small>{!n ? 'Not known yet' : n.known < n.foods ? `Known for ${n.known} of ${n.foods} foods` : over ? 'Over your limit' : 'Known for every food'}</small></li>;
+  })}</ul>;
+}
 
 /** Downscale a food photo and read any barcode on the phone first: what the scan endpoint takes. */
 async function photoBody(file: File) {
@@ -613,13 +720,13 @@ async function photoBody(file: File) {
 function NutritionPanel({ food, targets, loading, onOpen, onManage, onChanged }: { food: NutritionDay | null; targets: NutritionTargets | null; loading: boolean; onOpen: (o: FoodLogOpen) => void; onManage: () => void; onChanged: (n: NutritionDay) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const logFavorite = async (uuid: string) => {
+  const logFavorite = async (uuid: string, servings: number) => {
     setBusy('Logging…'); setError('');
-    try { onChanged((await healthPlanApi.logFavorite(uuid)).nutrition); } catch (e) { setError((e as Error).message || 'Couldn’t log that.'); } finally { setBusy(null); }
+    try { onChanged((await healthPlanApi.logFavorite(uuid, localDay(), servings)).nutrition); } catch (e) { setError((e as Error).message || 'Couldn’t log that.'); } finally { setBusy(null); }
   };
-  const logRecent = async (f: NutritionFavorite) => {
+  const logEntry = async (draft: EntryDraft) => {
     setBusy('Logging…'); setError('');
-    try { onChanged((await healthPlanApi.addEntry(recentEntry(f))).nutrition); } catch (e) { setError((e as Error).message || 'Couldn’t log that.'); } finally { setBusy(null); }
+    try { onChanged((await healthPlanApi.addEntry(draft)).nutrition); } catch (e) { setError((e as Error).message || 'Couldn’t log that.'); } finally { setBusy(null); }
   };
   // A photo or a few words: logged by Athena, then the food log opens on the entry to check.
   const logged = async (how: string, fn: () => Promise<ScanResult>, fallback: string) => {
@@ -645,8 +752,8 @@ function NutritionPanel({ food, targets, loading, onOpen, onManage, onChanged }:
         </div>;
       })}</div>
       <div className="hp-nutrition-actions">
-        <LogFoodMenu label="Log food" busy={busy} favorites={food?.favorites || []} onFavorite={uuid => void logFavorite(uuid)}
-          recent={food?.recent || []} onRecent={f => void logRecent(f)}
+        <LogFoodMenu label="Log food" busy={busy} favorites={food?.favorites || []} onFavorite={(uuid, n) => void logFavorite(uuid, n)}
+          recent={food?.recent || []} onEntry={d => void logEntry(d)}
           onTell={text => logged('Athena is looking it up…', () => healthPlanApi.describe(text), 'Athena couldn’t look that up.')}
           onPhoto={file => void logged('Athena is looking…', async () => healthPlanApi.scan(await photoBody(file)), 'Athena couldn’t read that photo.')}
           onManual={() => onOpen({ mode: 'manual' })} />
@@ -673,24 +780,47 @@ export function Modal({ title, eyebrow, onClose, children, wide }: { title: stri
 }
 
 const numOrNull = (s: string) => (s.trim() === '' ? null : Number(s));
-export const FOOD_BLANK = { label: '', serving: '', calories: '', protein_g: '', carbs_g: '', fat_g: '', water_oz: '' };
-export type FoodDraft = typeof FOOD_BLANK;
-const str = (v: number | string | null | undefined) => (v == null ? '' : String(v));
-export const draftOf = (e: Pick<NutritionEntry, keyof FoodDraft>): FoodDraft => ({ label: e.label, serving: e.serving || '', calories: str(e.calories), protein_g: str(e.protein_g), carbs_g: str(e.carbs_g), fat_g: str(e.fat_g), water_oz: str(e.water_oz) });
-export const foodOfDraft = (d: FoodDraft) => ({ label: d.label, serving: d.serving.trim() || null, calories: numOrNull(d.calories), protein_g: numOrNull(d.protein_g), carbs_g: numOrNull(d.carbs_g), fat_g: numOrNull(d.fat_g), water_oz: numOrNull(d.water_oz) });
-const SOURCE_TAG: Partial<Record<EntrySource, string>> = { photo: 'Photo estimate', barcode: 'Barcode', favorite: 'Favorite', described: 'Told Athena' };
+/** A food form. Its numbers are for one serving, as on a label; `portions` is how many were eaten. */
+export type FoodDraft = Record<'label' | 'serving' | 'portions' | FoodNumber, string>;
+export const FOOD_BLANK: FoodDraft = { label: '', serving: '', portions: '1', calories: '', protein_g: '', carbs_g: '', fat_g: '', water_oz: '', sodium_mg: '', fiber_g: '', sugar_g: '', sat_fat_g: '', potassium_mg: '', caffeine_mg: '', alcohol_g: '' };
+export const draftOf = (e: NutritionFavorite | NutritionEntry): FoodDraft => {
+  const portions = ('portions' in e && e.portions) || 1;
+  // Two decimals, so a third of something still multiplies back to the whole.
+  const each = (v: number | null | undefined) => (v == null ? '' : String(Math.round((v / portions) * 100) / 100));
+  return { label: e.label, serving: e.serving || '', portions: String(portions), ...Object.fromEntries(FOOD_NUMBERS.map(k => [k, each(e[k])])) as Record<FoodNumber, string> };
+};
+export const foodOfDraft = (d: FoodDraft) => {
+  const portions = validServings(d.portions) ?? 1;
+  // The vitamins and minerals aren't on the form, so they're left out: the server keeps the ones it has.
+  const { micros: _, ...numbers } = scaleFood(Object.fromEntries(FOOD_NUMBERS.map(k => [k, numOrNull(d[k])])), portions);
+  return { label: d.label, serving: d.serving.trim() || null, portions, ...numbers };
+};
+const SOURCE_TAG: Partial<Record<EntrySource, string>> = { photo: 'Photo estimate', barcode: 'Barcode', favorite: 'Favorite', described: 'Told Athena', usda: 'USDA' };
 
-/** The food fields shared by the manual form and an entry being corrected. */
-export function FoodFields({ draft, setDraft }: { draft: FoodDraft; setDraft: (f: (d: FoodDraft) => FoodDraft) => void }) {
+/** The food fields shared by the manual form, a favorite, and an entry being corrected. `servings` adds how many were eaten. */
+export function FoodFields({ draft, setDraft, servings }: { draft: FoodDraft; setDraft: (f: (d: FoodDraft) => FoodDraft) => void; servings?: boolean }) {
+  const count = validServings(draft.portions);
+  const total = count && count !== 1 ? foodOfDraft(draft).calories : null;
   const set = (k: keyof FoodDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft(d => ({ ...d, [k]: e.target.value }));
   return <>
     <label className="hp-span">What was it<input value={draft.label} onChange={set('label')} placeholder="Chicken rice bowl" maxLength={120} /></label>
-    <label className="hp-span">Serving<input value={draft.serving} onChange={set('serving')} placeholder="1 bowl" maxLength={60} /></label>
+    <label className={servings ? undefined : 'hp-span'}>Serving<input value={draft.serving} onChange={set('serving')} placeholder="1 bowl" maxLength={60} /></label>
+    {servings && <div className="hp-servings-field"><span>Servings</span><ServingsInput value={draft.portions} onChange={v => setDraft(d => ({ ...d, portions: v }))} /></div>}
+    {servings && <p className="hp-span hp-each">Numbers are for one serving.{total != null && <b> {count} servings: {total.toLocaleString()} kcal</b>}</p>}
     <label>Calories<input inputMode="numeric" value={draft.calories} onChange={set('calories')} /></label>
     <label>Protein g<input inputMode="decimal" value={draft.protein_g} onChange={set('protein_g')} /></label>
     <label>Carbs g<input inputMode="decimal" value={draft.carbs_g} onChange={set('carbs_g')} /></label>
     <label>Fat g<input inputMode="decimal" value={draft.fat_g} onChange={set('fat_g')} /></label>
+    <label>Sodium mg<input inputMode="decimal" value={draft.sodium_mg} onChange={set('sodium_mg')} /></label>
+    <label>Fiber g<input inputMode="decimal" value={draft.fiber_g} onChange={set('fiber_g')} /></label>
     <label>Water oz<input inputMode="decimal" value={draft.water_oz} onChange={set('water_oz')} /></label>
+    <details className="hp-span hp-more-nutrients"><summary>More nutrients</summary><div>
+      <label>Sugar g<input inputMode="decimal" value={draft.sugar_g} onChange={set('sugar_g')} /></label>
+      <label>Saturated fat g<input inputMode="decimal" value={draft.sat_fat_g} onChange={set('sat_fat_g')} /></label>
+      <label>Potassium mg<input inputMode="decimal" value={draft.potassium_mg} onChange={set('potassium_mg')} /></label>
+      <label>Caffeine mg<input inputMode="decimal" value={draft.caffeine_mg} onChange={set('caffeine_mg')} /></label>
+      <label>Alcohol g<input inputMode="decimal" value={draft.alcohol_g} onChange={set('alcohol_g')} /></label>
+    </div></details>
   </>;
 }
 
@@ -786,7 +916,7 @@ function FoodLog({ food, targets, open, date: startOn, inline, onClose, onChange
   };
   const toggleStar = (e: NutritionEntry) => run(`star-${e.uuid}`, () => (e.favorite
     ? healthPlanApi.removeFavorite(e.favorite)
-    : healthPlanApi.saveFavorite({ label: e.label, serving: e.serving, calories: e.calories, protein_g: e.protein_g, carbs_g: e.carbs_g, fat_g: e.fat_g, water_oz: e.water_oz, barcode: e.barcode })), 'Couldn’t change that favorite.');
+    : healthPlanApi.saveFavorite({ label: e.label, serving: e.serving, calories: e.calories, protein_g: e.protein_g, carbs_g: e.carbs_g, fat_g: e.fat_g, water_oz: e.water_oz, barcode: e.barcode, portions: e.portions, ...nutrientsOf(e) })), 'Couldn’t change that favorite.');
   const remove = async (uuid: string) => {
     if (await run(uuid, () => healthPlanApi.removeEntry(uuid), 'Couldn’t remove that.') && editing?.uuid === uuid) { setEditing(null); setNote(''); }
   };
@@ -811,9 +941,10 @@ function FoodLog({ food, targets, open, date: startOn, inline, onClose, onChange
       </MacroRings>
       <ul>{macros.map(m => <li key={m.key}><i style={{ background: m.color }} /><span>{m.label}</span><b>{m.text}</b></li>)}</ul>
     </section>
+    {entries.length > 0 && <SodiumFiber sums={shown?.nutrients} targets={targets} />}
     {!editing && !adding && <LogFoodMenu down buttonClass="hp-add-food" label={isToday ? 'Add Food' : `Add Food for ${noon(date).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric' })}`} busy={busy === 'favorite' ? 'Logging…' : logging} disabled={loadingDay || !!busy}
-      favorites={food?.favorites || []} onFavorite={uuid => void run('favorite', () => healthPlanApi.logFavorite(uuid, date), 'Couldn’t log that.')}
-      recent={food?.recent || []} onRecent={f => void run('favorite', () => healthPlanApi.addEntry(recentEntry(f, date)), 'Couldn’t log that.')}
+      favorites={food?.favorites || []} onFavorite={(uuid, n) => void run('favorite', () => healthPlanApi.logFavorite(uuid, date, n), 'Couldn’t log that.')}
+      recent={food?.recent || []} onEntry={d => void run('favorite', () => healthPlanApi.addEntry({ ...d, eaten_on: date }), 'Couldn’t log that.')}
       onTell={text => logged('Athena is looking it up…', () => healthPlanApi.describe(text, date), 'Athena couldn’t look that up.')}
       onPhoto={file => void logged('Athena is looking…', async () => healthPlanApi.scan({ ...(await photoBody(file)), eaten_on: date }), 'Athena couldn’t read that photo.')}
       onManual={openManual} />}
@@ -826,7 +957,7 @@ function FoodLog({ food, targets, open, date: startOn, inline, onClose, onChange
     {note &&<p className="hp-scan-note" role="status"><Icon name={/^Found/.test(note) ? 'barcode' : /^Logged/.test(note) ? 'speech' : 'camera'} />{note} Check it, fix anything that’s off, or remove it.</p>}
     {entries.length ? <ul className="hp-food-list">{entries.map(e => <li key={e.uuid} className={editing?.uuid === e.uuid ? 'hp-food-editing' : ''}>
       {editing?.uuid === e.uuid ? <form className="hp-form hp-food-edit" onSubmit={save}>
-        <FoodFields draft={editing.draft} setDraft={f => setEditing(x => x && { ...x, draft: f(x.draft) })} />
+        <FoodFields servings draft={editing.draft} setDraft={f => setEditing(x => x && { ...x, draft: f(x.draft) })} />
         <div className="hp-span hp-form-actions">
           <button type="button" className="hp-link hp-danger" disabled={!!busy} onClick={() => void remove(e.uuid)}>Remove</button>
           <button type="button" className="hp-link" onClick={() => { setEditing(null); setNote(''); }}>Cancel</button>
@@ -835,7 +966,7 @@ function FoodLog({ food, targets, open, date: startOn, inline, onClose, onChange
       </form> : <>
         <button type="button" className={`hp-food-star${e.favorite ? ' hp-star-on' : ''}`} aria-pressed={!!e.favorite} disabled={!!busy} aria-label={e.favorite ? `Remove ${e.label} from favorites` : `Add ${e.label} to favorites`} title={e.favorite ? 'In favorites' : 'Add to favorites'} onClick={() => void toggleStar(e)}><Icon name="star" /></button>
         <div><strong>{e.label}{e.source && SOURCE_TAG[e.source] && <em className={`hp-food-tag hp-food-tag-${e.source}`}>{SOURCE_TAG[e.source]}</em>}</strong>
-          <small>{[e.serving, kcalOf(e), e.protein_g != null && `P ${e.protein_g} g`, e.carbs_g != null && `C ${e.carbs_g} g`, e.fat_g != null && `F ${e.fat_g} g`, e.water_oz != null && `${e.water_oz} oz water`].filter(Boolean).join(' · ')}</small></div>
+          <small>{[e.portions && e.portions !== 1 ? `${e.portions} × ${e.serving || 'serving'}` : e.serving, kcalOf(e), e.protein_g != null && `P ${e.protein_g} g`, e.carbs_g != null && `C ${e.carbs_g} g`, e.fat_g != null && `F ${e.fat_g} g`, e.water_oz != null && `${e.water_oz} oz water`].filter(Boolean).join(' · ')}</small></div>
         <button type="button" aria-label={`Edit ${e.label}`} disabled={!!busy} onClick={() => setEditing({ uuid: e.uuid, draft: draftOf(e) })}><Icon name="pencil" /></button>
         <button type="button" aria-label={`Remove ${e.label}`} disabled={!!busy} onClick={() => void remove(e.uuid)}>✕</button>
       </>}
@@ -843,7 +974,7 @@ function FoodLog({ food, targets, open, date: startOn, inline, onClose, onChange
     {(editing || !adding) && error && <p className="hp-error" role="status">{error}</p>}
     <form ref={manualRef} className="hp-form hp-food-manual" hidden={!!editing || !adding} onSubmit={add}>
       <h3 className="hp-span hp-form-head">New record{isToday ? '' : ` · ${dayLabel}`}</h3>
-      <FoodFields draft={draft} setDraft={setDraft} />
+      <FoodFields servings draft={draft} setDraft={setDraft} />
       <label className="hp-span hp-check"><input type="checkbox" checked={star} onChange={e => setStar(e.target.checked)} /> Save to favorites</label>
       {error && <p className="hp-error hp-span" role="status">{error}</p>}
       <div className="hp-span hp-form-actions">
@@ -882,7 +1013,7 @@ export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | 
   const str = (v: number | null | undefined, f = (x: number) => String(x)) => (v == null ? '' : f(v));
   const [draft, setDraft] = useState({
     calories: str(targets?.calories), protein_g: str(targets?.protein_g), carbs_g: str(targets?.carbs_g), fat_g: str(targets?.fat_g),
-    water_oz: str(targets?.water_oz), sleep_hours: str(targets?.sleep_hours),
+    water_oz: str(targets?.water_oz), sleep_hours: str(targets?.sleep_hours), sodium_mg: str(targets?.sodium_mg), fiber_g: str(targets?.fiber_g),
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -894,6 +1025,7 @@ export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | 
       onSaved((await healthPlanApi.saveTargets({
         calories: numOrNull(draft.calories), protein_g: numOrNull(draft.protein_g), carbs_g: numOrNull(draft.carbs_g), fat_g: numOrNull(draft.fat_g),
         water_oz: numOrNull(draft.water_oz), sleep_hours: numOrNull(draft.sleep_hours),
+        sodium_mg: numOrNull(draft.sodium_mg), fiber_g: numOrNull(draft.fiber_g),
       })).targets);
       setBusy(false);
     } catch (err) { setError((err as Error).message || 'Couldn’t save those.'); setBusy(false); }
@@ -905,6 +1037,8 @@ export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | 
       <label>Carbs g<input inputMode="numeric" value={draft.carbs_g} onChange={set('carbs_g')} /></label>
       <label>Fat g<input inputMode="numeric" value={draft.fat_g} onChange={set('fat_g')} /></label>
       <label>Water oz<input inputMode="numeric" value={draft.water_oz} onChange={set('water_oz')} /></label>
+      <label>Sodium mg (limit)<input inputMode="numeric" value={draft.sodium_mg} onChange={set('sodium_mg')} /></label>
+      <label>Fiber g<input inputMode="numeric" value={draft.fiber_g} onChange={set('fiber_g')} /></label>
       <label>Sleep hours<input inputMode="decimal" value={draft.sleep_hours} onChange={set('sleep_hours')} /></label>
       <p className="health-modal-hint hp-span">Leave any blank to have no target for it. Weight, body fat and lean mass goals are under Progress on the Health page → Edit targets.</p>
       {error && <p className="hp-error hp-span" role="status">{error}</p>}
