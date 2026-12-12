@@ -7,6 +7,7 @@
   "scripts": {
     "test:cache": "node --experimental-strip-types --test scripts/readCache.test.mjs",
     "test:nutrition": "node --experimental-strip-types --test scripts/nutrition.test.mjs",
+    "test:symptoms": "node --experimental-strip-types --test scripts/symptoms.test.mjs",
     "test:work": "node --experimental-strip-types --test scripts/workStatus.test.mjs",
     "test:community": "node --experimental-strip-types --test scripts/communityCalendar.test.mjs",
     "test:doors": "node --experimental-strip-types --test scripts/doorMarks.test.mjs",

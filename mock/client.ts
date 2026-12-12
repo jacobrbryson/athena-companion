@@ -7,6 +7,7 @@
  * production build.
  */
 
+import type { SymptomEntry } from '../src/api/symptoms';
 import { mockTrading } from './trading';
 import { mockModelLab, mockOutage } from './modelLab';
 import type { NewsSource } from '../src/api/dashboard';
@@ -1090,6 +1091,21 @@ type MockPlanState = {
 const planDay = (d: Date) => d.toLocaleDateString('en-CA');
 const planAdd = (date: string, days: number) => new Date(Date.parse(`${date}T12:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 const planMonday = (date: string) => planAdd(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7));
+const SYMPTOM_KINDS: Record<string, string> = { headache: 'Headache', migraine: 'Migraine', sinus: 'Sinus pressure', congestion: 'Congestion', constipation: 'Constipation', bloating: 'Bloating', heartburn: 'Heartburn', stomach_pain: 'Stomach pain', fatigue: 'Fatigue', back_pain: 'Back pain', other: 'Other' };
+/** A made-up quarter of symptoms; mock_symptoms='[]' previews the empty log. */
+function mockSymptoms(): SymptomEntry[] {
+  const stored = localStorage.getItem('mock_symptoms');
+  if (stored) return JSON.parse(stored);
+  const today = planDay(new Date());
+  const row = (ago: number, kind: string, severity: number | null, at: string | null, length: number | null, until: string | null = null, notes: string | null = null, label: string | null = null): SymptomEntry => ({
+    uuid: `sym-${ago}-${kind}`, kind, label, name: label || SYMPTOM_KINDS[kind], severity, started_on: planAdd(today, -ago), started_time: at,
+    ended_on: length == null ? null : planAdd(today, length - ago), ended_time: until, ongoing: length == null, notes, source: 'manual' });
+  return [
+    row(2, 'sinus', 3, '07:30', null, null, 'Worse on the left side'), row(4, 'headache', 4, '14:00', 0, '19:30', 'Behind the eyes'), row(9, 'headache', 2, null, 0), row(11, 'constipation', 3, null, 2),
+    row(16, 'other', null, '18:00', 0, null, 'After tennis', 'Sore wrist'), row(21, 'headache', 5, '11:15', 1, '08:00', 'Had to lie down'), row(27, 'fatigue', 2, null, 1), row(33, 'headache', 3, '16:00', 0, '20:00'),
+    row(38, 'constipation', 2, null, 1), row(45, 'sinus', 4, null, 5), row(58, 'headache', 3, '13:00', 0), row(71, 'stomach_pain', 2, '21:00', 0), row(84, 'headache', 1, null, 0), row(140, 'headache', 4, null, 0),
+  ];
+}
 function mockPlanState(): MockPlanState {
   const stored = localStorage.getItem('mock_health_plan');
   if (stored) return JSON.parse(stored);
@@ -1589,6 +1605,31 @@ async function route(method: string, path: string, body?: any): Promise<any> {
           light: onFitbit ? { nights: 10, avg: 41, others: 21, othersAvg: 46, gap: -5, under: 1900 } : { nights: 10, avg: 58, others: 21, othersAvg: 66, gap: -8, under: 1900 }, late: null },
         sentence: `You logged about 2,180 calories a day while your weight fell about 0.5 lb a week, so about 2,450 would hold it (30 days, 26 weigh-ins). After your lightest days (under about 1,900 calories), ${onFitbit ? 'overnight HRV averaged 41 ms, 5 ms' : 'recovery averaged 58%, 8 points'} lower than after your other days (10 vs. 21 nights). Only as good as the log, and a pattern rather than proof of cause.` },
     ] };
+  }
+  if (p.startsWith('/api/v1/dashboard/health/symptoms')) {
+    const entries = mockSymptoms();
+    const uuid = decodeURIComponent(p.split('/')[6] || '');
+    const keep = (rows: SymptomEntry[]) => localStorage.setItem('mock_symptoms', JSON.stringify(rows));
+    const shape = (b: Partial<SymptomEntry>): SymptomEntry => {
+      if (b.kind === 'other' && !b.label) fail(400, 'Say what it was.');
+      if (b.ended_on && b.ended_on < b.started_on!) fail(400, "It can't end before it started.");
+      return { uuid: b.uuid!, kind: b.kind!, label: b.label || null, name: b.label || SYMPTOM_KINDS[b.kind!], severity: b.severity ?? null, started_on: b.started_on!, started_time: b.started_time || null, ended_on: b.ended_on || null, ended_time: b.ended_on ? b.ended_time || null : null, ongoing: !b.ended_on, notes: b.notes || null, source: b.source || 'manual' };
+    };
+    if (method === 'GET') {
+      const today = planDay(new Date());
+      return { today, from: planAdd(today, -365), kinds: Object.entries(SYMPTOM_KINDS).map(([kind, name]) => ({ kind, name })), entries: [...entries].sort((a, b) => `${b.started_on}${b.started_time || ''}`.localeCompare(`${a.started_on}${a.started_time || ''}`)) };
+    }
+    if (method === 'POST') {
+      const entry = shape({ ...body, uuid: `sym-${Date.now()}`, ended_on: body.ongoing ? null : body.ended_on || body.started_on });
+      keep([...entries, entry]);
+      return { entry };
+    }
+    const at = entries.findIndex(e => e.uuid === uuid);
+    if (at < 0) fail(404, 'Not found.');
+    if (method === 'DELETE') { keep(entries.filter(e => e.uuid !== uuid)); return { removed: true }; }
+    entries[at] = shape({ ...entries[at], ...body, ...(body.ongoing ? { ended_on: null } : {}) });
+    keep(entries);
+    return { entry: entries[at] };
   }
   if (p.startsWith('/api/v1/dashboard/health/plan') || p.startsWith('/api/v1/dashboard/health/program') || p.startsWith('/api/v1/dashboard/health/targets') || p.startsWith('/api/v1/dashboard/health/nutrition') || p.startsWith('/api/v1/dashboard/health/favorites') || p.startsWith('/api/v1/dashboard/health/foods')) {
     const state = mockPlanState();

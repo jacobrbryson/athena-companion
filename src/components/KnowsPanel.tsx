@@ -27,6 +27,7 @@ const OWN: { name: string; what: string; where: string }[] = [
   { name: 'Photos and camera', what: 'A photo you show her is kept only if you save it as a moment. A camera look keeps her description of the scene, never the picture.', where: 'Show a photo · Let her see' },
   { name: 'Community', what: 'Your points of interest, neighbors and local events — in every conversation.', where: 'Community page' },
   { name: 'Family health watch', what: 'Who is under the weather, the symptom and how bad.', where: 'Family page' },
+  { name: 'Symptom log', what: 'What you felt, when and how bad, as you logged it. Nobody else in the family can see it.', where: 'Health page · Symptoms' },
   { name: 'News pages you paste', what: 'Headlines she has read on pages you chose.', where: 'News page' },
   { name: 'Phone location & heart rate', what: 'Only when you switch them on in the Android app; short retention, and heart rate she answers about only when asked.', where: 'Phone & car' },
 ];

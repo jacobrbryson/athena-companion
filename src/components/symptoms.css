@@ -1,0 +1,79 @@
+/* The symptom log (SymptomsPage.tsx, the Health page's card, SymptomForm.tsx),
+   on the Health page's panels. One hue, darker to brighter, is how bad it was. */
+.sym-l1 { --sym: #43283c; } .sym-l2 { --sym: #6b2c44; } .sym-l3 { --sym: #96304c; } .sym-l4 { --sym: #c03554; } .sym-l5 { --sym: #e5425f; }
+.sym-level { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 1px solid #3a536b; border-radius: 9px; background: var(--sym, #0d2238); color: #fff; font-size: 13px; font-weight: 600; }
+
+.sym-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.hp-symptoms .sym-quick { margin-top: 14px; }
+.sym-quick button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 13px; border: 1px solid #2c5f8d; border-radius: 999px; background: #0b2038; color: #dbe8f4; font-size: 13px; }
+.sym-quick .hp-icon { width: 13px; height: 13px; color: #4fb5ff; }
+.sym-quick button:hover { border-color: #4fb5ff; color: #fff; }
+.sym-quick .sym-quick-more { border-style: dashed; background: none; }
+
+.sym-going-list, .sym-history { display: grid; }
+:is(.sym-going-list, .sym-history) li { display: flex; align-items: center; gap: 10px; }
+:is(.sym-going-list, .sym-history) li + li { border-top: 1px solid #1d3550; }
+.sym-row { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 10px 0; color: inherit; text-align: left; }
+.sym-row > span:last-child { flex: 1; min-width: 0; }
+.sym-row strong { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.sym-row small { display: block; margin-top: 1px; color: var(--hp-sub); font-size: 12px; }
+.sym-row em { display: block; margin-top: 3px; color: #d5e5f5; font-size: 12px; font-style: normal; overflow-wrap: anywhere; }
+.sym-row:hover strong { color: #7fd8ff; }
+.sym-over { flex: none; min-height: 36px; padding: 6px 14px; border: 1px solid #1f8f6c; border-radius: 9px; background: #0b2a24; color: #7ff0c4; font-size: 13px; }
+.sym-over:hover:not(:disabled) { border-color: #33e0a1; }
+.sym-remove { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; color: #7f97ad; }
+.sym-remove:hover { color: #ff9aa5; }
+.sym-remove .hp-icon { width: 16px; height: 16px; }
+
+.sym-months { display: flex; gap: 8px; }
+.sym-months button { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #2c5f8d; border-radius: 50%; color: #dbe8f4; }
+.sym-months button:disabled { opacity: .3; }
+.sym-months .hp-icon { width: 15px; height: 15px; }
+.sym-cal-panel { display: flex; flex-direction: column; }
+/* Its weeks grow to the height of the panel beside it. */
+.sym-cal { display: grid; flex: 1; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: max-content; grid-auto-rows: minmax(40px, 66px); align-content: start; gap: 5px; }
+.sym-cal small { color: var(--hp-dim); font-size: 11px; text-align: center; }
+.sym-cal button { border: 1px solid #1a314a; border-radius: 8px; background: var(--sym, #081829); color: #c9dceb; font-size: 13px; font-variant-numeric: tabular-nums; }
+.sym-cal button[class*="sym-l"] { border-color: transparent; color: #fff; font-weight: 600; }
+.sym-cal .sym-unrated, .sym-key .sym-unrated { border: 1px dashed #c05a74; background: #0d1c2e; }
+.sym-cal .sym-today { box-shadow: 0 0 0 1px #4fb5ff; }
+.sym-cal button:hover:not(:disabled) { border-color: #4fb5ff; }
+.sym-cal button[aria-pressed="true"] { box-shadow: 0 0 0 2px #fff; }
+.sym-cal button:disabled { opacity: .35; }
+.sym-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 14px; color: var(--hp-sub); font-size: 11px; }
+.sym-key i { width: 14px; height: 14px; border-radius: 4px; background: var(--sym); }
+.sym-key .sym-unrated { margin-left: 10px; }
+
+.sym-totals { display: grid; gap: 4px; }
+.sym-totals button { width: 100%; padding: 9px 10px; border: 1px solid transparent; border-radius: 10px; color: inherit; text-align: left; }
+.sym-totals button:hover { background: #0d2238; }
+.sym-totals button[aria-pressed="true"] { border-color: #4fb5ff; background: #0d2238; }
+.sym-totals button > span:first-child { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.sym-totals strong { font-weight: 600; overflow-wrap: anywhere; }
+.sym-totals b { flex: none; color: #d5e5f5; font-weight: 400; }
+.sym-totals small { color: var(--hp-sub); font-size: 12px; }
+.sym-bar { display: block; height: 6px; margin: 6px 0 5px; border-radius: 6px; background: #1c3149; overflow: hidden; }
+.sym-bar i { display: block; height: 100%; border-radius: inherit; background: #c03554; }
+.sym-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.sym-filters button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border: 1px solid #2c5f8d; border-radius: 999px; background: #13304f; color: #e8f3ff; font-size: 12px; }
+.sym-filters .hp-icon { width: 11px; height: 11px; }
+
+/* The form, in the Health page's window. */
+.sym-form { color-scheme: dark; }
+.sym-form.hp-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sym-form textarea { min-width: 0; padding: 8px 10px; border: 1px solid #2c6a80; border-radius: 6px; background: #04222eaa; color: #dcecf6; font: inherit; font-size: 13px; resize: vertical; }
+.sym-severity { min-width: 0; padding: 0; border: 0; }
+.sym-severity legend { margin-bottom: 5px; color: #9bb7c9; font-size: 11px; }
+.sym-severity legend span { margin-left: 6px; color: #dcecf6; }
+.sym-severity > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.sym-severity button { height: 40px; border: 1px solid transparent; border-radius: 8px; background: var(--sym); color: #fff; font-size: 14px; font-weight: 600; }
+.sym-severity button:hover { border-color: #ffffff88; }
+.sym-severity button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
+.hp-tabs.sym-going { display: grid; grid-template-columns: 1fr 1fr; }
+
+/* One column: beside Nutrition, the other thing they log by hand. */
+@media (max-width: 1100px) { .hp-grid-bottom .hp-symptoms { order: 1; } }
+@container nut (max-width: 700px) {
+  .nut-grid.nut-g2-even.sym-top { grid-template-columns: minmax(0, 1fr); }
+  .sym-cal { grid-auto-rows: 42px; }
+}

@@ -7,6 +7,7 @@ import { downscale } from './photoStore';
 import { Ecg, useLiveHeartRate } from './Ecg';
 import { createPortal } from 'react-dom';
 import { FOOD_NUMBERS, scaleFood, type FoodNumber } from './nutritionMath';
+import { SymptomsCard } from './SymptomParts';
 import './health.css';
 // The Today's Food sidebar wears the Family editor's drawer shell (fme-*).
 import './familyEditor.css';
@@ -47,6 +48,8 @@ interface Props {
   onAsk: (text: string) => void;
   /** Opens the Workouts page — every recorded workout. */
   onWorkouts: () => void;
+  /** Opens the Symptoms page (/health/symptoms). */
+  onSymptoms: () => void;
   /** Opens the Nutrition page (/health/nutrition). */
   onNutrition: () => void;
 }
@@ -309,7 +312,7 @@ function takeOf(readiness: HealthReadiness | null, program: TrainingProgram | nu
 // ---------------------------------------------------------------------------
 // The page
 // ---------------------------------------------------------------------------
-export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, whoopNote, wearable, bodyNote, weightPlan, onAsk, onWorkouts, onNutrition }: Props) {
+export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, whoopNote, wearable, bodyNote, weightPlan, onAsk, onWorkouts, onNutrition, onSymptoms }: Props) {
   const [plan, setPlan] = useState<HealthPlan | null>(null);
   const [planError, setPlanError] = useState('');
   const [editing, setEditing] = useState<null | 'program' | 'food' | 'targets' | 'body'>(null);
@@ -405,6 +408,7 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
       <div className="hp-stack">
         <NutritionPanel food={food} targets={targets} loading={!plan && !planError} onOpen={o => { setFoodOpen(o); setEditing('food'); }} onManage={onNutrition} onChanged={n => setPlan(prev => prev && { ...prev, nutrition: n })} />
         <Progress weighIns={weighIns} workouts={workouts} days={PROGRESS_DAYS} targets={targets} weightPlan={weightPlan} bodyNote={bodyNote} onTargets={() => setEditing('body')} />
+        <SymptomsCard onHistory={onSymptoms} />
       </div>
       <div className="hp-stack">
         <ProgramWeek program={program} loading={!plan && !planError} onEdit={() => setEditing('program')} onMarked={p => setPlan(prev => prev && { ...prev, program: p })} onAsk={onAsk} onViewAll={onWorkouts} />

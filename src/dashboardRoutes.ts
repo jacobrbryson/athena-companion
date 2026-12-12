@@ -1,7 +1,7 @@
 import type { DashboardSection } from './components/Dashboard';
 
 const SECTION_PATHS: Record<DashboardSection, string> = {
-  Dashboard: '/', Today: '/today', Health: '/health', Workouts: '/health/workouts', Nutrition: '/health/nutrition',
+  Dashboard: '/', Today: '/today', Health: '/health', Workouts: '/health/workouts', Nutrition: '/health/nutrition', Symptoms: '/health/symptoms',
   Family: '/family', FamilyProvisions: '/family/provisions', FamilyFinance: '/family/finance', FamilyTrading: '/family/trading', Community: '/community', CommunityPlaces: '/community/points-of-interest', Property: '/properties', Work: '/work', Research: '/research', Guardians: '/guardians',
   System: '/system', Calendar: '/system/calendar', Mail: '/system/mail',
   Projects: '/system/projects', News: '/system/news',
