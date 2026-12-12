@@ -53,6 +53,27 @@ export interface DashboardSummary {
   /** Open Google Tasks across every list, soonest due first. Optional so an
    *  older server's payload still renders. */
   tasks?: Source<{ lists: string[]; tasks: GoogleTask[]; total: number; unreadableLists?: string[]; appUrl?: string | null }>;
+  /** Fitbit or Pixel Watch, two weeks newest first. Optional so an older
+   *  server's payload still renders. */
+  fitbit?: Source<FitbitSummary>;
+}
+/** One day from a Fitbit; null where the watch has no reading (not zero). */
+export interface FitbitDay {
+  date: string; resting_heart_rate: number | null; hrv_ms: number | null; spo2_percent: number | null;
+  respiratory_rate: number | null; steps: number | null; active_zone_minutes: number | null;
+}
+export interface FitbitNight {
+  date: string; nap: boolean; hours_asleep: number; hours_in_bed: number | null;
+  deep_minutes: number | null; rem_minutes: number | null; light_minutes: number | null; awake_minutes: number | null;
+}
+export interface FitbitWorkout {
+  date: string; start: string; name: string; minutes: number | null; average_heart_rate: number | null;
+  calories: number | null; distance_km: number | null; active_zone_minutes: number | null;
+}
+export interface FitbitSummary {
+  days: FitbitDay[]; sleep: FitbitNight[]; workouts: FitbitWorkout[];
+  /** Reads that failed while the rest answered (an unticked permission, say). */
+  unavailable: string[];
 }
 export interface GoogleTask { id: string; listId: string; list: string; title: string; due: string | null; notes: string | null }
 export interface GroceryList { title: string; toBuy: string[]; usualCount: number }

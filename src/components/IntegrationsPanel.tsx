@@ -47,6 +47,7 @@ const ICONS: Record<string, string> = {
   google_tasks: '✅',
   websites: '🌐',
   whoop: '💤',
+  fitbit: '⌚',
   nest: '🌡️',
   smartcar: '🚗',
 };
@@ -61,6 +62,7 @@ const BLURBS: Record<string, string> = {
   google_contacts: 'Reads names, phone numbers, emails, relationships, birthdays and photos, so Athena can link them to the family and people she knows. Read-only.',
   google_tasks: 'Reads your task lists and to-dos. Adds, ticks off, changes or deletes a task only when you approve a card.',
   whoop: 'Reads your recovery, sleep and strain scores.',
+  fitbit: 'Reads your sleep, steps, heart rate, HRV and workouts from a Fitbit or Pixel Watch, through Google Health. Pick the Google account your watch uses. Read-only.',
   smartcar: 'Reads your car’s odometer, fuel or charge and whether it’s locked, straight from the car, and keeps its mileage on Property → Vehicles current. Location only for a car you turn it on for. Read-only: can’t lock, unlock or start it.',
   nest: 'Reads whether each thermostat you share is online, plus its temperature, humidity and settings, so Athena can tell you when one goes offline. Google lets you pick which thermostats. Changes the mode, temperature or eco only when you approve a card.',
 };

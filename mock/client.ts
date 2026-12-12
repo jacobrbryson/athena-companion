@@ -188,6 +188,14 @@ const integrations = [
       created_at: iso(DAY * 40),
     },
   },
+  {
+    provider: 'fitbit',
+    label: 'Fitbit',
+    scopes: ['googlehealth.sleep.readonly', 'googlehealth.activity_and_fitness.readonly', 'googlehealth.health_metrics_and_measurements.readonly'],
+    requires_consent: 'health_data',
+    connected: false,
+    link: null,
+  },
 ];
 
 /**
@@ -1031,6 +1039,23 @@ function mockWatchDetail(uuid: string) {
   return { status, checks, upcoming: upcoming.slice(0, 30), entries: storedEntries().filter(e => e.watch === uuid) };
 }
 
+/** Two weeks from a Fitbit, with an unworn day so the gaps show. */
+function mockFitbit() {
+  const at = (n: number) => new Date(Date.now() - n * DAY).toLocaleDateString('en-CA');
+  const worn = Array.from({ length: 14 }, (_, i) => i).filter(i => i !== 4);
+  const hours = [6.2, 7.4, 7.1, 6.9, 0, 7.8, 7.2, 6.6, 7.5, 7, 7.3, 6.8, 7.6, 7.1];
+  return ready({
+    days: worn.map(i => ({ date: at(i), resting_heart_rate: 61 + [3, 1, 0, 1, 0, 0, 1][i % 7], hrv_ms: 36 + ((i * 5) % 9), spo2_percent: 96.2 + (i % 3) / 2, respiratory_rate: 14.6 + (i % 4) / 10, steps: i ? 5200 + ((i * 1873) % 6400) : 3184, active_zone_minutes: i ? (i * 17) % 48 : 9 })),
+    sleep: worn.map(i => ({ date: at(i), nap: false, hours_asleep: hours[i], hours_in_bed: hours[i] + .7, deep_minutes: 58 + (i * 7) % 30, rem_minutes: 80 + (i * 11) % 35, light_minutes: Math.round(hours[i] * 60) - 138 - (i * 7) % 30 - (i * 11) % 35, awake_minutes: 42 })),
+    workouts: [
+      { date: at(1), start: `${at(1)}T22:00:00Z`, name: 'Walking', minutes: 38, average_heart_rate: 108, calories: 176, distance_km: 3.1, active_zone_minutes: 14 },
+      { date: at(3), start: `${at(3)}T12:30:00Z`, name: 'Yoga', minutes: 45, average_heart_rate: 92, calories: 130, distance_km: null, active_zone_minutes: 3 },
+      { date: at(6), start: `${at(6)}T21:15:00Z`, name: 'Biking', minutes: 52, average_heart_rate: 127, calories: 388, distance_km: 16.4, active_zone_minutes: 41 },
+    ],
+    unavailable: [],
+  });
+}
+
 /** A year and a half of plausible WHOOP workouts, newest first, stable per load. */
 function mockWorkouts() {
   const sports = ['weightlifting_msk', 'cycling', 'running', 'weightlifting_msk', 'activity', 'cycling', 'walking'];
@@ -1668,6 +1693,10 @@ async function route(method: string, path: string, body?: any): Promise<any> {
   // mock_dashboard_down='calendar:needs_reauth,recovery:error' previews a card's fix button.
   if (p === '/api/v1/dashboard') {
     const summary: Record<string, unknown> = dashboardSummary();
+    // mock_wearable=fitbit previews someone with a Fitbit and no WHOOP; =none, someone with neither.
+    const wearable = localStorage.getItem('mock_wearable');
+    summary.fitbit = wearable === 'fitbit' ? mockFitbit() : unready('not_connected');
+    if (wearable) for (const key of ['recovery', 'sleep', 'strain']) summary[key] = unready('not_connected');
     for (const pair of (localStorage.getItem('mock_dashboard_down') || '').split(',').filter(Boolean)) {
       const [key, status] = pair.split(':');
       if (key in summary) summary[key] = unready(status as Parameters<typeof unready>[0]);

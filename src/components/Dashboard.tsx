@@ -38,6 +38,7 @@ import { MailHero } from './MailHero';
 import { DashboardIcon } from './icons';
 import { PointsOfInterest, Neighbors, LocalEvents, PlaceReminders, ContactAvatar, eventWhen, isPastEvent } from './Community';
 import { Websites } from './Websites';
+import { FitbitSide, FitbitTiles, fitbitNights, fitbitTake } from './FitbitHealth';
 import { HealthOverview, Icon, MACROS, TodayFoodLog } from './HealthPage';
 import { PageHeader } from './PageHeader';
 import { CalendarOverview } from './CalendarPage';
@@ -119,6 +120,7 @@ const statusText = { not_connected: 'Not connected', needs_reauth: 'Reconnect to
 const SOURCE_PROVIDER: Partial<Record<keyof DashboardSummary, string>> = {
   calendar: 'google_calendar', emailTriage: 'gmail',
   recovery: 'whoop', sleep: 'whoop', strain: 'whoop',
+  fitbit: 'fitbit',
   jira: 'jira', slack: 'slack', familyChores: 'family_chores', tasks: 'google_tasks',
 };
 /** What a source that cannot be read offers to do about it, where it is read. */
@@ -984,6 +986,13 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
   // WHOOP lists today's cycle before scoring it; an unscored newest row would
   // blank the tile while yesterday's strain sits right behind it.
   const strain = strainDays.find(s => s.day_strain != null) ?? strainDays[0];
+  const whoopDown = (['recovery', 'sleep', 'strain'] as const).every(key => summary?.[key]?.status === 'not_connected');
+  // Fitbit fills the health surfaces only for someone without a WHOOP; with both
+  // linked the pages stay WHOOP's and Athena can still read the Fitbit in chat.
+  const fitbitWorn = whoopDown && !!summary?.fitbit && summary.fitbit.status !== 'not_connected';
+  const fitbit = fitbitWorn ? summary?.fitbit?.data ?? null : null;
+  const fitbitSleep = fitbitNights(fitbit?.sleep || []);
+  const fitbitToday = fitbit?.days.find(d => d.date === localDay());
   const readiness = readinessOf(recovery, scoredDays.slice(1), sleep?.sleep_performance_percent ?? null);
   // The scale: one reading per day (the last of the day), newest first. A
   // second step-on is a correction, not a second data point.
@@ -1060,6 +1069,9 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
    * down for the same reason they are one line and one Reconnect, not three.
    */
   function whoopNotes() {
+    // A Fitbit wearer's one source is the Fitbit; with neither linked, offer both.
+    if (fitbitWorn) return ready(summary?.fitbit) ? null : <SourceNote source={summary?.fitbit} name="Fitbit" fix={fixFor('fitbit')} />;
+    if (whoopDown && summary?.fitbit) return <><SourceNote source={summary.recovery} name="WHOOP" fix={fixFor('recovery')} /><SourceNote source={summary.fitbit} name="Fitbit" fix={fixFor('fitbit')} /></>;
     const down = (['recovery', 'sleep', 'strain'] as const).filter(key => !ready(summary?.[key]));
     if (!down.length) return null;
     if (down.every(key => summary?.[key]?.status === summary?.[down[0]]?.status && !summary?.[key]?.detail)) return <SourceNote source={summary?.[down[0]]} name="WHOOP" fix={fixFor(down[0])} />;
@@ -1206,7 +1218,6 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
   const lead = nextUp(events, now);
   const openMail = summary?.emailTriage.data?.newCount || 0;
   const needReply = summary?.emailTriage.data?.bundles?.replies.count || 0;
-  const whoopDown = (['recovery', 'sleep', 'strain'] as const).every(key => summary?.[key]?.status === 'not_connected');
   const dashProjects = openProjects(proj.snap, undefined, { includeWork: false });
   const homeOpen = openProjects(proj.snap, 'home');
   // Concerns are long-running (some span years), so Home never lists or colors by them;
@@ -1244,7 +1255,8 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
   const tasksCardBody = () => !ready(summary?.tasks) ? unavailable('tasks', 'Google Tasks')
     : <>{(summary!.tasks!.data!.unreadableLists || []).length > 0 && <p className="source-note">Couldn’t read {summary!.tasks!.data!.unreadableLists!.join(', ')}</p>}<TasksCardBody tasks={openTasks} total={summary!.tasks!.data!.total} today={taskToday} /></>;
   const headlines: Record<string, ReactNode> = {
-    health: whoopDown ? sayStatus(summary?.recovery, 'WHOOP')
+    health: fitbitWorn ? fitbitSleep[0] ? say(hoursMinutes(fitbitSleep[0].hours_asleep), 'asleep') : ready(summary?.fitbit) ? say('—', 'No sleep recorded yet') : sayStatus(summary?.fitbit, 'Fitbit')
+      : whoopDown ? sayStatus(summary?.recovery, 'WHOOP')
       : readiness ? say(<span className={`readiness readiness-${readiness.level}`}>{readiness.label}</span>, `Recovery ${recovery?.recovery_score}% · ${readiness.headline}`)
         : recovery?.recovery_score != null ? say(`${recovery.recovery_score}%`, 'recovery') : say('—', ready(summary?.recovery) ? 'No scored recovery yet' : 'WHOOP unavailable'),
     family: data.facts.loading && !roster.length ? say('Loading…')
@@ -1367,7 +1379,7 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     if (summary?.body) providers.set('vesync', [summary.body]);
     if (summary?.groceries) providers.set('google_keep', [summary.groceries]);
     const linked = [...providers.entries()].filter(([, list]) => list.some(x => x.status !== 'not_connected'));
-    const NAMES: Record<string, string> = { google_calendar: 'Google Calendar', gmail: 'Gmail', whoop: 'WHOOP', jira: 'Jira', slack: 'Slack', family_chores: 'Family Chores', vesync: 'VeSync scale', google_keep: 'Google Keep', google_tasks: 'Google Tasks' };
+    const NAMES: Record<string, string> = { google_calendar: 'Google Calendar', gmail: 'Gmail', whoop: 'WHOOP', fitbit: 'Fitbit', jira: 'Jira', slack: 'Slack', family_chores: 'Family Chores', vesync: 'VeSync scale', google_keep: 'Google Keep', google_tasks: 'Google Tasks' };
     const attention = linked.filter(([, list]) => list.some(x => x.status !== 'ready' && x.status !== 'not_connected')).map(([p]) => NAMES[p] || p);
     return <main className="dashboard-content dashboard-section">
       <div className="dashboard-toolbar"><time dateTime={new Date().toISOString()}>{new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</time><button onClick={() => onAsk('')} className="ask-athena">ϟ <span>Ask Athena…</span> ↗</button></div>
@@ -1437,9 +1449,14 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     // The concept's page (HealthPage.tsx) is the whole page; the full workout history has its own page.
     return <SectionPage ctx={ctx}
       eyebrow="" title="Health & Performance" blurb=""
-      ask="Help me review my WHOOP recovery, heart rate, HRV, sleep, training and nutrition. Am I trending the right way?"
+      ask={fitbitWorn ? 'Help me review my Fitbit sleep, steps, heart rate, HRV, training and nutrition. Am I trending the right way?' : 'Help me review my WHOOP recovery, heart rate, HRV, sleep, training and nutrition. Am I trending the right way?'}
       hero={<HealthOverview recovery={scoredDays} sleep={sleepDays} strain={strainDays} weighIns={weighDays} readiness={readiness}
-        whoopNote={whoopNotes()} bodyNote={ready(body) ? null : bodyUnavailable}
+        whoopNote={whoopNotes()}
+        wearable={fitbitWorn ? {
+          take: fitbitTake(fitbit), heart: fitbit?.days.find(d => d.resting_heart_rate != null)?.resting_heart_rate ?? null,
+          tiles: fitbit && <FitbitTiles data={fitbit} onAsk={onAsk} />, side: fitbit && <FitbitSide data={fitbit} onAsk={onAsk} />,
+        } : null}
+        bodyNote={ready(body) ? null : bodyUnavailable}
         weightPlan={weightGoal ? { value: weightGoal.value, title: weightGoal.project.title } : null} onAsk={onAsk} onWorkouts={go('Workouts')} onNutrition={go('Nutrition')} />}
     >
       {null}
@@ -1994,7 +2011,8 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     // --- Hero -------------------------------------------------------------
     const nodes: HeroNode[] = [
       { id: 'health', label: 'Health', icon: 'Health', onOpen: go('Health'), tone: whoopDown ? 'idle' : readinessTone,
-        status: whoopDown ? 'Connect WHOOP' : recovery?.recovery_score != null ? `${readiness ? `${readiness.label} · ` : ''}${recovery.recovery_score}%` : data.summary.loading ? loadingWord : 'No score yet' },
+        status: fitbitWorn ? fitbitSleep[0] ? `Slept ${hoursMinutes(fitbitSleep[0].hours_asleep)}` : ready(summary?.fitbit) ? 'No sleep yet' : statusText[summary!.fitbit!.status]
+          : whoopDown ? 'Connect a wearable' : recovery?.recovery_score != null ? `${readiness ? `${readiness.label} · ` : ''}${recovery.recovery_score}%` : data.summary.loading ? loadingWord : 'No score yet' },
       { id: 'family', label: 'Family', icon: 'Family', onOpen: go('Family'),
         tone: sickFamily.length ? 'alert' : roster[0]?.signal.kind === 'birthday' ? 'warn' : roster.length ? 'good' : 'idle',
         status: sickFamily.length ? `${sickFamily.length} unwell` : roster[0]?.signal.kind === 'birthday' ? `${roster[0].name} · ${roster[0].signal.label}` : roster.length ? `${roster.length} in your corner` : data.facts.loading ? loadingWord : 'Tell her' },
@@ -2031,15 +2049,22 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     const recoveryWeek = ready(summary?.recovery) ? week(scoredDays, r => r.recovery_score).map(d => d.value) : [];
     const statStrip = <div className="dh-stats">
       {!working && <RightNowCard data={data.rightNow.data} loading={data.rightNow.loading} error={data.rightNow.error} onAsk={onAsk} onManage={() => setPlansOpen(true)} />}
-      {/* Recovery and last night's sleep share one tile: both come from WHOOP and both open Health. */}
-      <HomeStat icon="StatRecovery" className="dh-stat-recovery" label="Recovery & sleep" onClick={go('Health')} tone={whoopDown ? 'idle' : readinessTone}
+      {/* Recovery and last night's sleep share one tile: both come from WHOOP and both open Health.
+          A Fitbit has no recovery score, so its wearer gets sleep and steps instead. */}
+      {fitbitWorn ? <HomeStat icon="StatSleep" className="dh-stat-recovery" label="Sleep & steps" onClick={go('Health')} tone="idle"
+        value={fitbitSleep[0] ? hoursMinutes(fitbitSleep[0].hours_asleep) : '—'}
+        note={!ready(summary?.fitbit) ? statusText[summary!.fitbit!.status] : fitbitSleep[0] ? 'asleep' : 'No sleep recorded'}
+        detail={ready(summary?.fitbit) ? fitbitToday?.steps != null ? `${fitbitToday.steps.toLocaleString()} steps so far today` : 'No steps synced today' : undefined}
+        freshness={fitbitSleep[0] && fitbitSleep[0].date < localDay() ? `Last night recorded ${dateLabel(`${fitbitSleep[0].date}T12:00:00Z`, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}` : undefined}
+        aside={week(fitbitSleep, n => n.hours_asleep).filter(d => d.value != null).length >= 2 ? <Spark tone="green" values={week(fitbitSleep, n => n.hours_asleep).map(d => d.value)} label="Hours asleep over the last seven calendar days" /> : undefined} />
+        : <HomeStat icon="StatRecovery" className="dh-stat-recovery" label="Recovery & sleep" onClick={go('Health')} tone={whoopDown ? 'idle' : readinessTone}
         detail={<><DashboardIcon name="StatSleep" bare />{!ready(summary?.sleep) ? (summary ? statusText[summary.sleep.status] : 'Loading…')
           : sleep ? `Slept ${hoursMinutes(sleep.hours_asleep)}${sleep.sleep_performance_percent != null ? ` · ${sleep.sleep_performance_percent}% of need` : ''}` : 'No sleep recorded'}</>}
         value={recovery?.recovery_score != null && !whoopDown ? `${recovery.recovery_score}%` : '—'}
         chip={readiness && !whoopDown ? <span className={`readiness readiness-${readiness.level}`}>{readiness.label}</span> : undefined}
         note={!ready(summary?.recovery) ? (summary ? statusText[summary.recovery.status] : 'Loading…') : recoveryDelta ? `${recoveryDelta.delta > 0 ? '+' : ''}${recoveryDelta.delta} points vs ${recoveryDelta.previous.date}` : readiness?.headline || 'No scored result'}
         freshness={ready(summary?.recovery) && recovery && recovery.date < localDay() ? `Last reading ${recovery.date === localDay(new Date(Date.now() - 86_400_000)) ? 'yesterday' : dateLabel(`${recovery.date}T12:00:00Z`, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}` : undefined}
-        aside={recoveryWeek.filter(v => v != null).length >= 2 ? <Spark tone="green" values={recoveryWeek} label="Recovery over the last seven calendar days" /> : undefined} />
+        aside={recoveryWeek.filter(v => v != null).length >= 2 ? <Spark tone="green" values={recoveryWeek} label="Recovery over the last seven calendar days" /> : undefined} />}
       <NutritionStat food={home.plan.data?.nutrition ?? null} targets={home.plan.data?.targets ?? null} macros={MACROS} loading={home.plan.loading} onClick={() => setFoodOpen(true)} />
       {foodOpen && <TodayFoodLog food={home.plan.data?.nutrition ?? null} targets={home.plan.data?.targets ?? null} onClose={() => setFoodOpen(false)} onChanged={home.setNutrition} />}
       <HomeStat icon="StatCalendar" className="dh-stat-event" label={lead ? `Next event · ${lead.ongoing ? 'on now' : dayWord(lead.event)}` : 'Next event'} onClick={go('Calendar')} tone={lead?.ongoing ? 'warn' : 'idle'}
@@ -2104,11 +2129,17 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     const whoopUnlinked = (['recovery', 'sleep', 'strain'] as const).every(key => summary?.[key]?.status === 'not_connected');
     // Health & Performance and Family (owner mockup, 2026-11-17).
     const shortDay = (d: string) => dateLabel(`${d.slice(0, 10)}T12:00:00Z`, { timeZone: 'UTC' });
+    const fitbitHeart = (fitbit?.days || []).filter(d => d.resting_heart_rate != null);
+    const fitbitHrv = (fitbit?.days || []).filter(d => d.hrv_ms != null);
     const heartTiles: HealthTile[] = [
       ...(!whoopUnlinked ? [
         { key: 'rhr' as const, label: 'Resting HR', value: recovery?.resting_heart_rate != null ? `${Math.round(recovery.resting_heart_rate)}` : null, unit: 'bpm', trend: rhrTrend, better: 'lower' as const, decimals: 0, deltaUnit: 'bpm', bars: run(scoredDays, r => r.resting_heart_rate) },
         { key: 'hrv' as const, label: 'HRV', value: recovery?.hrv_ms != null ? `${Math.round(recovery.hrv_ms)}` : null, unit: 'ms', trend: hrvTrend, better: 'higher' as const, decimals: 0, deltaUnit: 'ms', bars: run(scoredDays, r => r.hrv_ms) },
         { key: 'sleep' as const, label: 'Sleep', value: sleep ? hoursMinutes(sleep.hours_asleep) : null, unit: '', trend: sleepTrend, better: 'higher' as const, decimals: 1, deltaUnit: 'h', bars: run(sleepDays, d => d.hours_asleep) },
+      ] : fitbit ? [
+        { key: 'rhr' as const, label: 'Resting HR', value: fitbitHeart[0] ? `${fitbitHeart[0].resting_heart_rate}` : null, unit: 'bpm', trend: trendOf(fitbitHeart, d => d.resting_heart_rate, 1), better: 'lower' as const, decimals: 0, deltaUnit: 'bpm', bars: run(fitbitHeart, d => d.resting_heart_rate) },
+        { key: 'hrv' as const, label: 'HRV', value: fitbitHrv[0] ? `${Math.round(fitbitHrv[0].hrv_ms!)}` : null, unit: 'ms', trend: trendOf(fitbitHrv, d => d.hrv_ms, 2), better: 'higher' as const, decimals: 0, deltaUnit: 'ms', bars: run(fitbitHrv, d => d.hrv_ms) },
+        { key: 'sleep' as const, label: 'Sleep', value: fitbitSleep[0] ? hoursMinutes(fitbitSleep[0].hours_asleep) : null, unit: '', trend: trendOf(fitbitSleep, n => n.hours_asleep, .25), better: 'higher' as const, decimals: 1, deltaUnit: 'h', bars: run(fitbitSleep, n => n.hours_asleep) },
       ] : []),
       ...(weighIn ? [{ key: 'weight' as const, label: 'Weight', value: lbOf(weighIn.weight_kg).toFixed(1), unit: 'lb', trend: weightTrend, better: 'flat' as const, decimals: 1, deltaUnit: 'lb', bars: run(weighDays, w => lbOf(w.weight_kg)) }] : []),
     ];

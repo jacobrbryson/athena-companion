@@ -38,6 +38,8 @@ interface Props {
   readiness: HealthReadiness | null;
   /** Why WHOOP or the scale can't be read, with its fix button; null when it can. */
   whoopNote: ReactNode;
+  /** Another wearable's version of the parts WHOOP fills (FitbitHealth.tsx). */
+  wearable?: { take: string[]; heart: number | null; tiles: ReactNode; side: ReactNode } | null;
   bodyNote: ReactNode;
   /** A Health project's plan for today's weight, in lb. */
   weightPlan?: { value: number; title: string } | null;
@@ -54,10 +56,11 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAY = 86400000;
 const lbOf = (kg: number) => kg * 2.20462;
 const kgOf = (lb: number) => lb / 2.20462;
-const noon = (date: string) => new Date(`${date}T12:00:00Z`);
-const shortDate = (date: string) => noon(date).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric' });
-const hm = (hours: number) => `${Math.floor(hours)}h ${String(Math.round((hours % 1) * 60)).padStart(2, '0')}m`;
-function avg(values: (number | null | undefined)[]) {
+export const noon = (date: string) => new Date(`${date}T12:00:00Z`);
+export const shortDate = (date: string) => noon(date).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric' });
+/** Rounded to whole minutes first, so 6.995 h reads 7h 00m, never 6h 60m. */
+export const hm = (hours: number) => { const m = Math.round(hours * 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
+export function avg(values: (number | null | undefined)[]) {
   const v = values.filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 }
@@ -208,7 +211,7 @@ export function MacroRings({ rings, size = 64, stroke = 5, gap = 3, children }: 
 }
 
 /** Dots joined by a line; nulls are gaps, not zeros. */
-function Spark({ values, color }: { values: (number | null)[]; color: string }) {
+export function Spark({ values, color }: { values: (number | null)[]; color: string }) {
   const nums = values.filter((v): v is number => v != null);
   if (nums.length < 2) return <div className="hp-spark hp-spark-empty" />;
   const lo = Math.min(...nums), hi = Math.max(...nums);
@@ -221,7 +224,7 @@ function Spark({ values, color }: { values: (number | null)[]; color: string }) 
   </svg>;
 }
 
-function Delta({ value, unit, better, decimals = 0, suffix }: { value: number | null; unit: string; better: 'up' | 'down'; decimals?: number; suffix: string }) {
+export function Delta({ value, unit, better, decimals = 0, suffix }: { value: number | null; unit: string; better: 'up' | 'down'; decimals?: number; suffix: string }) {
   if (value == null) return <p className="hp-delta hp-delta-none">{suffix}: not enough days yet</p>;
   const flat = Math.abs(value) < Math.pow(10, -decimals) / 2;
   const good = flat ? null : (value > 0) === (better === 'up');
@@ -304,7 +307,7 @@ function takeOf(readiness: HealthReadiness | null, program: TrainingProgram | nu
 // ---------------------------------------------------------------------------
 // The page
 // ---------------------------------------------------------------------------
-export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, whoopNote, bodyNote, weightPlan, onAsk, onWorkouts, onNutrition }: Props) {
+export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, whoopNote, wearable, bodyNote, weightPlan, onAsk, onWorkouts, onNutrition }: Props) {
   const [plan, setPlan] = useState<HealthPlan | null>(null);
   const [planError, setPlanError] = useState('');
   const [editing, setEditing] = useState<null | 'program' | 'food' | 'targets' | 'body'>(null);
@@ -337,13 +340,13 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
   const program = plan?.program ?? null;
   const targets = plan?.targets ?? null;
   const food = plan?.nutrition ?? null;
-  const take = takeOf(readiness, program, targets);
+  const take = wearable ? wearable.take : takeOf(readiness, program, targets);
   const wellness = wellnessOf(recovery, sleep);
   const whoopLinked = !whoopNote;
   // The phone's band, while it's being read, takes over from WHOOP's daily average.
   const live = useLiveHeartRate();
   const avgHr = cycle?.average_heart_rate != null ? Math.round(cycle.average_heart_rate) : null;
-  const shownHr = live ?? avgHr;
+  const shownHr = live ?? (wearable ? wearable.heart : avgHr);
 
   return <div className="hp">
     <PageHeader eyebrow="HEALTH & PERFORMANCE" title={<>Stronger for<br />what matters</>}
@@ -351,13 +354,13 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
       art="/assets/heart.webp"
       aside={<div className={`hp-avg-hr${live != null ? ' hp-live' : ''}`}>
         <Ecg bpm={shownHr} />
-        <div><strong>{shownHr ?? '—'}<small> bpm</small></strong><span>{live != null ? <><i className="hp-live-dot" />Live Heart Rate</> : 'Avg Heart Rate'}</span></div>
+        <div><strong>{shownHr ?? '—'}<small> bpm</small></strong><span>{live != null ? <><i className="hp-live-dot" />Live Heart Rate</> : wearable ? 'Resting Heart Rate' : 'Avg Heart Rate'}</span></div>
       </div>}
       take={{ lines: take, ask: 'What do you make of how my body is doing today, and what should I do?', onAsk }} />
 
     {whoopNote && <div className="hp-source-note">{whoopNote}</div>}
 
-    <section className="hp-tiles" aria-label="Today’s numbers">
+    {wearable ? wearable.tiles : <section className="hp-tiles" aria-label="Today’s numbers">
       <button type="button" className="hp-tile" onClick={() => onAsk('Tell me about my recovery today.')}>
         <header><span className="hp-badge hp-green"><Icon name="heart" /></span>Recovery<Icon name="chevron" className="hp-chev" /></header>
         <Ring value={today?.recovery_score ?? null} max={100} color={zone?.color || '#35596b'} size={108} stroke={8}>
@@ -392,7 +395,7 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
         <Delta value={hrvDelta} unit=" ms" better="up" suffix="vs. 7-day avg" />
         <Spark values={series(recovery, r => r.hrv_ms)} color="#a46bff" />
       </button>
-    </section>
+    </section>}
 
     {planError && <p className="dashboard-notice" role="status">{planError}</p>}
 
@@ -403,7 +406,7 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
       </div>
       <div className="hp-stack">
         <ProgramWeek program={program} loading={!plan && !planError} onEdit={() => setEditing('program')} onMarked={p => setPlan(prev => prev && { ...prev, program: p })} onAsk={onAsk} onViewAll={onWorkouts} />
-        <section className="hp-panel hp-wellness">
+        {wearable ? wearable.side : <section className="hp-panel hp-wellness">
           <header><h2>Wellness</h2><button type="button" className="hp-link" onClick={() => onAsk('Give me a read on my overall wellness: energy, immune readiness, sleep and stress.')}>View details <Icon name="arrowRight" /></button></header>
           <ul>{wellness.map(w => <li key={w.label}><button type="button" onClick={() => onAsk(w.ask)} title={w.why}>
             <span className={`hp-badge hp-badge-lg hp-w-${w.icon}`}><Icon name={w.icon} /></span>
@@ -411,7 +414,7 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
             <em className={`hp-tone-${w.tone}`}>{w.word}</em>
             <span className={`hp-tone-dot hp-tone-${w.tone}`}><Icon name={w.tone === 'good' ? 'check' : w.tone === 'ok' ? 'minus' : w.tone === 'bad' ? 'down' : 'minus'} /></span>
           </button></li>)}</ul>
-        </section>
+        </section>}
       </div>
     </div>
 
