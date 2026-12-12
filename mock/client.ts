@@ -1693,9 +1693,10 @@ async function route(method: string, path: string, body?: any): Promise<any> {
   // mock_dashboard_down='calendar:needs_reauth,recovery:error' previews a card's fix button.
   if (p === '/api/v1/dashboard') {
     const summary: Record<string, unknown> = dashboardSummary();
-    // mock_wearable=fitbit previews someone with a Fitbit and no WHOOP; =none, someone with neither.
+    // mock_wearable=fitbit previews someone with a Fitbit and no WHOOP; =none, someone with neither;
+    // =fitbit-empty, a link to a Google account with no watch on it.
     const wearable = localStorage.getItem('mock_wearable');
-    summary.fitbit = wearable === 'fitbit' ? mockFitbit() : unready('not_connected');
+    summary.fitbit = wearable === 'fitbit' ? mockFitbit() : wearable === 'fitbit-empty' ? ready({ days: [], sleep: [], workouts: [], unavailable: [] }) : unready('not_connected');
     if (wearable) for (const key of ['recovery', 'sleep', 'strain']) summary[key] = unready('not_connected');
     for (const pair of (localStorage.getItem('mock_dashboard_down') || '').split(',').filter(Boolean)) {
       const [key, status] = pair.split(':');

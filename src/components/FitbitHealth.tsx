@@ -38,6 +38,11 @@ function latest(days: FitbitDay[], key: keyof Omit<FitbitDay, 'date'>) {
 /** Athena's lines at the top: last night and resting heart rate against the week. */
 export function fitbitTake(data: FitbitSummary | null): string[] {
   if (!data) return ['I can’t read your Fitbit right now, so I can’t say how your body is doing.'];
+  // Every read answered and none had anything: the account, not the night.
+  if (!data.days.length && !data.sleep.length && !data.workouts.length && !data.unavailable.length) return [
+    'Your Fitbit is connected, but Google has no data for that account in the last two weeks.',
+    'Check which Google account the Google Health app on your phone uses. If it’s a different one, disconnect Fitbit in Connected apps and connect that account. If it’s the same, open the app and let your watch sync.',
+  ];
   const nights = fitbitNights(data.sleep);
   const night = nights[0];
   const usual = nights.length >= 4 ? avg(nights.slice(1, 8).map(n => n.hours_asleep)) : null;
