@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { RecoveryDay, WeighIn } from '../api/dashboard';
 import { healthPlanApi, localDay, type FoodNutrients, type FoodSearch, type HealthPlan, type NutrientSums, type UsdaFood, type EntrySource, type EntryDraft, type NutritionDay, type NutritionEntry, type NutritionFavorite, type ScanResult, type NutritionTargets, type ProgramDraft, type ProgramSession, type SessionKind, type TrainingProgram } from '../api/healthPlan';
 import { workoutsApi, type Workout } from '../api/workouts';
@@ -519,6 +519,17 @@ async function readBarcode(file: Blob): Promise<string | null> {
 
 export const kcalOf = (f: { calories: number | null }) => (f.calories != null ? `${f.calories} kcal` : '');
 
+/** Calories and macros as small chips in the same colors as the macro rings. */
+const CHIP_TAG: Record<(typeof MACROS)[number]['key'], [string, string]> = { calories: ['', ' cal'], protein_g: ['P ', ' g'], carbs_g: ['C ', ' g'], fat_g: ['F ', ' g'] };
+export function MacroChips({ values, round }: { values: Partial<Record<(typeof MACROS)[number]['key'], number | null>>; round?: boolean }) {
+  return <span className="hp-macro-chips">{MACROS.map(m => {
+    const v = values[m.key];
+    if (v == null) return null;
+    const [pre, post] = CHIP_TAG[m.key];
+    return <span key={m.key} className="hp-macro-chip" style={{ '--chip': m.color } as CSSProperties} title={m.label}>{pre}{(round ? Math.round(v) : v).toLocaleString()}{post}</span>;
+  })}</span>;
+}
+
 /** A food whose servings are being chosen. */
 type Picked = { food: NutritionFavorite; favorite?: boolean; usda?: UsdaFood };
 
@@ -954,7 +965,7 @@ function FoodLog({ food, targets, open, date: startOn, inline, onClose, onChange
       onManual={openManual} />}
     <div className="hp-food-head">
       <h3>{isToday ? 'Today’s Food' : shortDay} ({entries.length})</h3>
-      {t && <small>{`${Math.round(t.calories).toLocaleString()} cal · P ${Math.round(t.protein_g)} g · C ${Math.round(t.carbs_g)} g · F ${Math.round(t.fat_g)} g`}</small>}
+      {t && <MacroChips values={t} round />}
     </div>
     {/* Only this part scrolls: the day, its totals and Add Food stay put above it. */}
     <div className="hp-food-body">
@@ -970,7 +981,8 @@ function FoodLog({ food, targets, open, date: startOn, inline, onClose, onChange
       </form> : <>
         <button type="button" className={`hp-food-star${e.favorite ? ' hp-star-on' : ''}`} aria-pressed={!!e.favorite} disabled={!!busy} aria-label={e.favorite ? `Remove ${e.label} from favorites` : `Add ${e.label} to favorites`} title={e.favorite ? 'In favorites' : 'Add to favorites'} onClick={() => void toggleStar(e)}><Icon name="star" /></button>
         <div><strong>{e.label}{e.source && SOURCE_TAG[e.source] && <em className={`hp-food-tag hp-food-tag-${e.source}`}>{SOURCE_TAG[e.source]}</em>}</strong>
-          <small>{[e.portions && e.portions !== 1 ? `${e.portions} × ${e.serving || 'serving'}` : e.serving, kcalOf(e), e.protein_g != null && `P ${e.protein_g} g`, e.carbs_g != null && `C ${e.carbs_g} g`, e.fat_g != null && `F ${e.fat_g} g`, e.water_oz != null && `${e.water_oz} oz water`].filter(Boolean).join(' · ')}</small></div>
+          {(e.serving || (e.portions && e.portions !== 1) || e.water_oz != null) && <small>{[e.portions && e.portions !== 1 ? `${e.portions} × ${e.serving || 'serving'}` : e.serving, e.water_oz != null && `${e.water_oz} oz water`].filter(Boolean).join(' · ')}</small>}
+          <MacroChips values={e} /></div>
         <button type="button" aria-label={`Edit ${e.label}`} disabled={!!busy} onClick={() => setEditing({ uuid: e.uuid, draft: draftOf(e) })}><Icon name="pencil" /></button>
         <button type="button" aria-label={`Remove ${e.label}`} disabled={!!busy} onClick={() => void remove(e.uuid)}>✕</button>
       </>}

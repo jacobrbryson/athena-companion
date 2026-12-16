@@ -417,6 +417,11 @@ em.hp-tone-idle { color: var(--hp-dim); } .hp-tone-dot.hp-tone-idle { background
 .hp-food-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; }
 .hp-food-head h3 { font-size: 17px; font-weight: 600; color: #fff; }
 .hp-food-head small { color: #b9cfdb; font-size: 12px; font-variant-numeric: tabular-nums; }
+/* Calories/macros as chips, colored like the macro rings (--chip from MACROS). */
+.hp-macro-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.hp-macro-chips:empty { display: none; }
+.hp-macro-chip { padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--chip) 55%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--chip) 16%, transparent); color: var(--chip); font-size: 10.5px; font-weight: 600; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hp-food-head .hp-macro-chips { margin-top: 0; }
 
 .hp-food-drawer .hp-food-list { gap: 5px; margin: 0; }
 .hp-food-drawer .hp-food-list li { gap: 10px; padding: 9px 10px 9px 12px; border: 1px solid #1f4a60; border-radius: 8px; background: #06192699; }
