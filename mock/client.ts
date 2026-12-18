@@ -1701,12 +1701,12 @@ async function route(method: string, path: string, body?: any): Promise<any> {
     return { kids: MOCK_KIDS };
   }
   if (p.startsWith('/api/v1/dashboard/health/plan') || p.startsWith('/api/v1/dashboard/health/program') || p.startsWith('/api/v1/dashboard/health/targets') || p.startsWith('/api/v1/dashboard/health/nutrition') || p.startsWith('/api/v1/dashboard/health/favorites') || p.startsWith('/api/v1/dashboard/health/foods') || p.startsWith('/api/v1/dashboard/health/dislikes')) {
-    // Kids' food logs (2026-12-17): ?for= a child of theirs, or a kid signed in, who sees no numbers.
+    // Kids' food logs (2026-12-17): ?for= a child of theirs. Kids themselves log nothing (12-18).
     const kidSelf = localStorage.getItem('mock_kid') === 'true';
     const forKid = url.searchParams.get('for');
     if (forKid && (kidSelf || !MOCK_KIDS.some(k => k.uuid === forKid))) fail(kidSelf ? 403 : 404, kidSelf ? 'This feature is for adult accounts' : "That child isn't in your family.");
-    const kidRoutes = /^\/api\/v1\/dashboard\/health\/(nutrition(\/(scan|describe|[^/]+\/repeat|[^/]+))?|favorites(\/[^/]+(\/(log|image))?)?|dislikes(\/[^/]+)?)$/;
-    if (kidSelf && (!kidRoutes.test(p) || p.endsWith('/history') || method === 'PATCH')) fail(403, 'This feature is for adult accounts');
+    // Kids don't log food (12-18), so a kid signed in reaches none of these.
+    if (kidSelf) fail(403, 'This feature is for adult accounts');
     planKey = kidSelf ? 'mock_health_plan:kid-thomas' : forKid ? `mock_health_plan:${forKid}` : 'mock_health_plan';
     const answer = await (async (): Promise<any> => {
     const state = mockPlanState();
