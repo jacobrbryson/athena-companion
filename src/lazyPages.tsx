@@ -67,3 +67,4 @@ export function warmLazyPages(delayMs = 4000) {
     else run();
   }, delayMs);
 }
+export const KidFood = split(() => import('./components/KidFood').then((m) => m.KidFood));

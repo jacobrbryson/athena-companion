@@ -162,6 +162,7 @@
 .hp-lf-pick > em { flex: none; color: var(--lf-sub); font-size: 13px; font-style: normal; font-variant-numeric: tabular-nums; }
 .hp-lf-row .hp-lf-star { width: 18px; height: 18px; color: #f6c33a; fill: currentColor; }
 .hp-lf-row .hp-lf-clock { width: 17px; height: 17px; color: var(--lf-dim); }
+.hp-lf-disliked { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 0.72em; font-weight: 600; color: #ff9b8a; background: rgba(255, 110, 90, 0.14); vertical-align: middle; }
 .hp-lf-add { display: grid; place-items: center; flex: 0 0 32px; height: 32px; padding: 0; background: none; border: 1.5px solid #22d3ee; border-radius: 8px; color: var(--lf-cyan); box-shadow: 0 0 8px #22d3ee44; }
 .hp-lf-add .hp-icon { width: 16px; height: 16px; stroke-width: 2.2; }
 .hp-lf-add:hover, .hp-lf-add:focus-visible { background: #0e4656; box-shadow: 0 0 14px #22d3ee88; }

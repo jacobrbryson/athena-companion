@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import { api } from './client';
 
 /**
@@ -66,6 +67,8 @@ export interface NutritionDay {
   /** Seven days ending today, oldest first. */
   days: { date: string; logged: boolean; totals: NutritionTotals; nutrients?: NutrientSums }[];
   favorites?: NutritionFavorite[];
+  /** Foods they've marked as disliked; absent before migration 0139. */
+  dislikes?: FoodDislike[];
   /** The last 25 distinct foods logged that aren't starred, newest first (uuid = the latest entry's). */
   recent?: NutritionFavorite[];
 }
@@ -86,11 +89,15 @@ export interface UsdaFood {
   per100: FoodNutrients & { calories: number; protein_g: number | null; carbs_g: number | null; fat_g: number | null };
 }
 export interface FoodSearch {
-  /** Foods they logged before, one serving each. */
-  mine: NutritionFavorite[];
+  /** Foods they logged before, one serving each. `disliked`: the name holds one of their dislikes. */
+  mine: (NutritionFavorite & { disliked?: boolean })[];
   /** `short`: keep typing; `off`: no USDA key on this server; `failed`: USDA didn't answer. */
-  usda: { status: 'ok' | 'short' | 'off' | 'failed'; foods: UsdaFood[] };
+  usda: { status: 'ok' | 'short' | 'off' | 'failed'; foods: (UsdaFood & { disliked?: boolean })[] };
 }
+/** A food they've marked as disliked (migration 0139). */
+export interface FoodDislike { uuid: string; label: string }
+/** A child whose food log this parent keeps. */
+export interface FoodKid { uuid: string; name: string; first_name: string }
 export interface ScanResult { entry: NutritionEntry; how: 'barcode' | 'photo' | 'described'; note: string; nutrition: NutritionDay }
 export interface HealthPlan { program: TrainingProgram | null; targets: NutritionTargets | null; nutrition: NutritionDay | null }
 export interface ProgramDraft {
@@ -102,30 +109,54 @@ export type EntryDraft = Partial<Omit<NutritionEntry, 'uuid' | 'created_at' | 'f
 /** The person's local date, YYYY-MM-DD — the server can't know their day. */
 export const localDay = (d = new Date()) => d.toLocaleDateString('en-CA');
 
-export const healthPlanApi = {
-  overview: (today = localDay()) => api.get<HealthPlan>(`/api/v1/dashboard/health/plan?today=${today}`),
-  saveProgram: (draft: ProgramDraft) => api.put<{ program: TrainingProgram }>('/api/v1/dashboard/health/program', { ...draft, today: localDay() }),
-  endProgram: () => api.del<{ ended: boolean }>('/api/v1/dashboard/health/program'),
-  mark: (uuid: string, date: string, status: 'done' | 'skipped' | null) =>
-    api.put<{ program: TrainingProgram }>(`/api/v1/dashboard/health/program/sessions/${encodeURIComponent(uuid)}/mark`, { date, status, today: localDay() }),
-  saveTargets: (targets: Partial<NutritionTargets>) => api.put<{ targets: NutritionTargets }>('/api/v1/dashboard/health/targets', targets),
-  addEntry: (entry: EntryDraft) => api.post<{ nutrition: NutritionDay }>('/api/v1/dashboard/health/nutrition', { eaten_on: localDay(), ...entry, today: localDay() }),
-  removeEntry: (uuid: string) => api.del<{ nutrition: NutritionDay }>(`/api/v1/dashboard/health/nutrition/${encodeURIComponent(uuid)}?today=${localDay()}`),
-  /** A past day's log (its entries, totals and favorites), for paging back in Today's food. */
-  day: (date: string) => api.get<{ nutrition: NutritionDay }>(`/api/v1/dashboard/health/nutrition?date=${date}&today=${localDay()}`),
-  updateEntry: (uuid: string, entry: EntryDraft) => api.patch<{ nutrition: NutritionDay }>(`/api/v1/dashboard/health/nutrition/${encodeURIComponent(uuid)}`, { ...entry, today: localDay() }),
-  /** Log from the camera: a barcode the phone read, the photo, or both (the photo is the fallback). */
-  scan: (body: { imageBase64?: string; mimeType?: string; barcode?: string | null; eaten_on?: string }) =>
-    api.post<ScanResult>('/api/v1/dashboard/health/nutrition/scan', { eaten_on: localDay(), ...body, today: localDay() }),
-  /** "Tell Athena": a few words ("Big Mac from McDonald's") she looks up and logs. */
-  describe: (text: string, eatenOn = localDay()) =>
-    api.post<ScanResult>('/api/v1/dashboard/health/nutrition/describe', { text, eaten_on: eatenOn, today: localDay() }),
-  searchFoods: (q: string) => api.get<FoodSearch>(`/api/v1/dashboard/health/foods/search?q=${encodeURIComponent(q)}`),
-  history: () => api.get<NutritionHistory>(`/api/v1/dashboard/health/nutrition/history?today=${localDay()}&days=92`),
-  updateFavorite: (uuid: string, food: EntryDraft) => api.patch<{ nutrition: NutritionDay }>(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}`, { ...food, today: localDay() }),
-  /** A favorite's picture; the first view of a new food paints it, which takes a few seconds. */
-  favoriteImage: (uuid: string) => api.blob(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}/image`),
-  saveFavorite: (food: EntryDraft) => api.post<{ nutrition: NutritionDay }>('/api/v1/dashboard/health/favorites', { ...food, today: localDay() }),
-  removeFavorite: (uuid: string) => api.del<{ nutrition: NutritionDay }>(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}?today=${localDay()}`),
-  logFavorite: (uuid: string, eatenOn = localDay(), portions = 1) => api.post<{ nutrition: NutritionDay }>(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}/log`, { eaten_on: eatenOn, portions, today: localDay() }),
-};
+/**
+ * The food routes for one person: the signed-in adult, or (with `kid`, a
+ * child_profiles uuid) one of their children, whose log lives on the child's
+ * own profile (2026-12-17). Every URL carries `for=` then; the server checks
+ * the child is theirs.
+ */
+export function healthPlanApiFor(kid?: string | null) {
+  const f = kid ? `for=${encodeURIComponent(kid)}` : '';
+  const u = (path: string) => (f ? `${path}${path.includes('?') ? '&' : '?'}${f}` : path);
+  return {
+    overview: (today = localDay()) => api.get<HealthPlan>(u(`/api/v1/dashboard/health/plan?today=${today}`)),
+    saveProgram: (draft: ProgramDraft) => api.put<{ program: TrainingProgram }>(u('/api/v1/dashboard/health/program'), { ...draft, today: localDay() }),
+    endProgram: () => api.del<{ ended: boolean }>(u('/api/v1/dashboard/health/program')),
+    mark: (uuid: string, date: string, status: 'done' | 'skipped' | null) =>
+      api.put<{ program: TrainingProgram }>(u(`/api/v1/dashboard/health/program/sessions/${encodeURIComponent(uuid)}/mark`), { date, status, today: localDay() }),
+    saveTargets: (targets: Partial<NutritionTargets>) => api.put<{ targets: NutritionTargets }>(u('/api/v1/dashboard/health/targets'), targets),
+    addEntry: (entry: EntryDraft) => api.post<{ nutrition: NutritionDay }>(u('/api/v1/dashboard/health/nutrition'), { eaten_on: localDay(), ...entry, today: localDay() }),
+    removeEntry: (uuid: string) => api.del<{ nutrition: NutritionDay }>(u(`/api/v1/dashboard/health/nutrition/${encodeURIComponent(uuid)}?today=${localDay()}`)),
+    /** A past day's log (its entries, totals and favorites), for paging back in Today's food. */
+    day: (date: string) => api.get<{ nutrition: NutritionDay }>(u(`/api/v1/dashboard/health/nutrition?date=${date}&today=${localDay()}`)),
+    updateEntry: (uuid: string, entry: EntryDraft) => api.patch<{ nutrition: NutritionDay }>(u(`/api/v1/dashboard/health/nutrition/${encodeURIComponent(uuid)}`), { ...entry, today: localDay() }),
+    /** Log from the camera: a barcode the phone read, the photo, or both (the photo is the fallback). */
+    scan: (body: { imageBase64?: string; mimeType?: string; barcode?: string | null; eaten_on?: string }) =>
+      api.post<ScanResult>(u('/api/v1/dashboard/health/nutrition/scan'), { eaten_on: localDay(), ...body, today: localDay() }),
+    /** "Tell Athena": a few words ("Big Mac from McDonald's") she looks up and logs. */
+    describe: (text: string, eatenOn = localDay()) =>
+      api.post<ScanResult>(u('/api/v1/dashboard/health/nutrition/describe'), { text, eaten_on: eatenOn, today: localDay() }),
+    searchFoods: (q: string) => api.get<FoodSearch>(u(`/api/v1/dashboard/health/foods/search?q=${encodeURIComponent(q)}`)),
+    history: () => api.get<NutritionHistory>(u(`/api/v1/dashboard/health/nutrition/history?today=${localDay()}&days=92`)),
+    updateFavorite: (uuid: string, food: EntryDraft) => api.patch<{ nutrition: NutritionDay }>(u(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}`), { ...food, today: localDay() }),
+    /** A favorite's picture; the first view of a new food paints it, which takes a few seconds. */
+    favoriteImage: (uuid: string) => api.blob(u(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}/image`)),
+    saveFavorite: (food: EntryDraft) => api.post<{ nutrition: NutritionDay }>(u('/api/v1/dashboard/health/favorites'), { ...food, today: localDay() }),
+    removeFavorite: (uuid: string) => api.del<{ nutrition: NutritionDay }>(u(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}?today=${localDay()}`)),
+    logFavorite: (uuid: string, eatenOn = localDay(), portions = 1) => api.post<{ nutrition: NutritionDay }>(u(`/api/v1/dashboard/health/favorites/${encodeURIComponent(uuid)}/log`), { eaten_on: eatenOn, portions, today: localDay() }),
+    /** Log one of their entries again. */
+    repeatEntry: (uuid: string, eatenOn = localDay(), portions = 1) => api.post<{ nutrition: NutritionDay }>(u(`/api/v1/dashboard/health/nutrition/${encodeURIComponent(uuid)}/repeat`), { eaten_on: eatenOn, portions, today: localDay() }),
+    /** Star a logged food as it was logged. */
+    starEntry: (uuid: string) => api.post<{ nutrition: NutritionDay }>(u('/api/v1/dashboard/health/favorites'), { entry: uuid, today: localDay() }),
+    addDislike: (label: string) => api.post<{ nutrition: NutritionDay }>(u('/api/v1/dashboard/health/dislikes'), { label, today: localDay() }),
+    removeDislike: (uuid: string) => api.del<{ nutrition: NutritionDay }>(u(`/api/v1/dashboard/health/dislikes/${encodeURIComponent(uuid)}?today=${localDay()}`)),
+  };
+}
+export type HealthPlanApi = ReturnType<typeof healthPlanApiFor>;
+export const healthPlanApi = healthPlanApiFor();
+/** The children whose food logs the signed-in adult keeps. */
+export const foodKids = () => api.get<{ kids: FoodKid[] }>('/api/v1/dashboard/health/kids');
+
+/** Whose food the screens below are about: the provider on a child's Nutrition page swaps in theirs. */
+export const HealthPlanApiContext = createContext<HealthPlanApi>(healthPlanApi);
+export const useHealthPlanApi = () => useContext(HealthPlanApiContext);

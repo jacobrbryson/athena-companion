@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { RecoveryDay, WeighIn } from '../api/dashboard';
-import { healthPlanApi, localDay, type FoodNutrients, type FoodSearch, type HealthPlan, type NutrientSums, type UsdaFood, type EntrySource, type EntryDraft, type NutritionDay, type NutritionEntry, type NutritionFavorite, type ScanResult, type NutritionTargets, type ProgramDraft, type ProgramSession, type SessionKind, type TrainingProgram } from '../api/healthPlan';
+import { useHealthPlanApi, localDay, type FoodNutrients, type FoodSearch, type HealthPlan, type NutrientSums, type UsdaFood, type EntrySource, type EntryDraft, type NutritionDay, type NutritionEntry, type NutritionFavorite, type ScanResult, type NutritionTargets, type ProgramDraft, type ProgramSession, type SessionKind, type TrainingProgram } from '../api/healthPlan';
 import { workoutsApi, type Workout } from '../api/workouts';
 import { PageHeader } from './PageHeader';
 import { downscale } from './photoStore';
@@ -313,6 +313,7 @@ function takeOf(readiness: HealthReadiness | null, program: TrainingProgram | nu
 // The page
 // ---------------------------------------------------------------------------
 export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, whoopNote, wearable, bodyNote, weightPlan, onAsk, onWorkouts, onNutrition, onSymptoms }: Props) {
+  const healthPlanApi = useHealthPlanApi();
   const [plan, setPlan] = useState<HealthPlan | null>(null);
   const [planError, setPlanError] = useState('');
   const [editing, setEditing] = useState<null | 'program' | 'food' | 'targets' | 'body'>(null);
@@ -435,6 +436,7 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
 // Program week
 // ---------------------------------------------------------------------------
 function ProgramWeek({ program, loading, onEdit, onMarked, onAsk, onViewAll }: { program: TrainingProgram | null; loading: boolean; onEdit: () => void; onMarked: (p: TrainingProgram) => void; onAsk: (t: string) => void; onViewAll: () => void }) {
+  const healthPlanApi = useHealthPlanApi();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const viewAll = <button type="button" className="hp-link hp-view-all" onClick={onViewAll}>View all activities <Icon name="arrowRight" /></button>;
@@ -593,6 +595,7 @@ function LogFoodMenu({ label, busy, disabled, down, buttonClass, favorites, rece
   /** Resolves true when it logged, so the box can clear. */
   onTell: (text: string) => Promise<boolean>; onPhoto: (file: File) => void; onManual: () => void;
 }) {
+  const healthPlanApi = useHealthPlanApi();
   const [menu, setMenu] = useState(false);
   const [tab, setTab] = useState<'favorites' | 'recent'>('favorites');
   // "Tell Athena" turns the dialog's body into a one-line box: what you ate, in your words.
@@ -637,23 +640,25 @@ function LogFoodMenu({ label, busy, disabled, down, buttonClass, favorites, rece
   const waiting = query.length >= 2 && found?.q !== query;
   const rows = tab === 'favorites' ? favorites : recent;
   // The name opens the servings step; + logs one serving straight away.
-  const row = (f: NutritionFavorite) => {
+  // Search marks a food whose name holds one of their dislikes; it can still be logged.
+  const disliked = <b className="hp-lf-disliked" title="Has a food on the disliked list">Disliked</b>;
+  const row = (f: NutritionFavorite & { disliked?: boolean }) => {
     const p: Picked = { food: f, favorite: starred.has(f.uuid) };
     return <div key={f.uuid} className="hp-lf-row">
-      <button type="button" className="hp-lf-pick" onClick={() => setPicked(p)} aria-label={`Choose servings of ${f.label}${f.calories != null ? `, ${f.calories} kcal each` : ''}`}>
+      <button type="button" className="hp-lf-pick" onClick={() => setPicked(p)} aria-label={`Choose servings of ${f.label}${f.calories != null ? `, ${f.calories} kcal each` : ''}${f.disliked ? ', on the disliked list' : ''}`}>
         <Icon name={p.favorite ? 'star' : 'clock'} className={p.favorite ? 'hp-lf-star' : 'hp-lf-clock'} />
-        <span>{f.label}{f.serving && <small>{f.serving}</small>}</span>
+        <span>{f.label}{f.disliked && disliked}{f.serving && <small>{f.serving}</small>}</span>
         <em>{kcalOf(f)}</em>
       </button>
       <button type="button" className="hp-lf-add" onClick={() => log(p, 1, recentEntry(f))} aria-label={`Log one serving of ${f.label}`} title="Log one serving"><Icon name="plus" /></button>
     </div>;
   };
-  const usdaRow = (u: UsdaFood) => {
+  const usdaRow = (u: UsdaFood & { disliked?: boolean }) => {
     const p = u.portions[0];
     const food = { uuid: `usda-${u.id}`, label: usdaName(u), serving: portionName(p, u.unit), barcode: u.barcode, ...scaleFood(u.per100, p.amount / 100) };
     return <div key={food.uuid} className="hp-lf-row">
       <button type="button" className="hp-lf-pick" onClick={() => setPicked({ food, usda: u })} aria-label={`Choose servings of ${food.label}, ${food.calories} kcal each`}>
-        <span>{food.label}<small>{food.serving}</small></span><em>{kcalOf(food)}</em><Icon name="chevron" className="hp-lf-clock" />
+        <span>{food.label}{u.disliked && disliked}<small>{food.serving}</small></span><em>{kcalOf(food)}</em><Icon name="chevron" className="hp-lf-clock" />
       </button>
     </div>;
   };
@@ -727,12 +732,13 @@ export function SodiumFiber({ sums, targets }: { sums: NutrientSums | undefined;
 }
 
 /** Downscale a food photo and read any barcode on the phone first: what the scan endpoint takes. */
-async function photoBody(file: File) {
+export async function photoBody(file: File) {
   const [barcode, { base64 }] = await Promise.all([readBarcode(file), downscale(file, 1280, 0.85)]);
   return { barcode, imageBase64: base64, mimeType: 'image/jpeg' };
 }
 
 function NutritionPanel({ food, targets, loading, onOpen, onManage, onChanged }: { food: NutritionDay | null; targets: NutritionTargets | null; loading: boolean; onOpen: (o: FoodLogOpen) => void; onManage: () => void; onChanged: (n: NutritionDay) => void }) {
+  const healthPlanApi = useHealthPlanApi();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const logFavorite = async (uuid: string, servings: number) => {
@@ -846,6 +852,7 @@ export function TodayFoodLog({ food, targets, date, inline, onClose, onChanged }
 
 /** The Today's Food sidebar: the day, its totals against targets, Add Food, and what was logged. */
 function FoodLog({ food, targets, open, date: startOn, inline, onClose, onChanged }: { food: NutritionDay | null; targets: NutritionTargets | null; open: FoodLogOpen; /** The day to open on; today when left out. */ date?: string; /** On the page (the Nutrition page’s Log Food tab) instead of in the sidebar. */ inline?: boolean; onClose: () => void; onChanged: (n: NutritionDay) => void }) {
+  const healthPlanApi = useHealthPlanApi();
   // Escape closes the sidebar — unless the Add Food menu is open, which Escape closes first.
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.hp-lf')) onClose(); };
@@ -1026,6 +1033,7 @@ export function TargetsEditor({ targets, onClose, onSaved }: { targets: Nutritio
 
 /** The targets form, in the dialog above and on the Nutrition page’s Targets tab. */
 export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | null; onSaved: (t: NutritionTargets) => void }) {
+  const healthPlanApi = useHealthPlanApi();
   const str = (v: number | null | undefined, f = (x: number) => String(x)) => (v == null ? '' : f(v));
   const [draft, setDraft] = useState({
     calories: str(targets?.calories), protein_g: str(targets?.protein_g), carbs_g: str(targets?.carbs_g), fat_g: str(targets?.fat_g),
@@ -1069,6 +1077,7 @@ export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | 
  * is today's reading. Saves only these, so the daily targets stay as they are.
  */
 function BodyTargetsEditor({ targets, weighIns, onClose, onSaved }: { targets: NutritionTargets | null; weighIns: WeighIn[]; onClose: () => void; onSaved: (t: NutritionTargets) => void }) {
+  const healthPlanApi = useHealthPlanApi();
   const lbStr = (kg: number | null | undefined) => (kg == null ? '' : String(Math.round(lbOf(kg) * 10) / 10));
   const pctStr = (v: number | null | undefined) => (v == null ? '' : String(v));
   const [draft, setDraft] = useState({
@@ -1148,6 +1157,7 @@ const KINDS: { id: SessionKind; label: string }[] = [
 ];
 type DraftSession = { weekday: number; kind: SessionKind; title: string; focus: string; detail: string; exercises: string };
 function ProgramEditor({ program, onClose, onSaved }: { program: TrainingProgram | null; onClose: () => void; onSaved: () => void }) {
+  const healthPlanApi = useHealthPlanApi();
   const [name, setName] = useState(program?.name || '');
   const [goal, setGoal] = useState(program?.goal || '');
   const [weeks, setWeeks] = useState(String(program?.weeks || 12));

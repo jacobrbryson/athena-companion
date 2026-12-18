@@ -94,6 +94,8 @@ export interface PersonPageProps {
   onBack: () => void;
   onOpenPerson: (key: string) => void;
   onOpenWatch: (uuid: string) => void;
+  /** A child's food log on the Nutrition page (2026-12-17); absent for anyone without a child profile. */
+  onFood?: () => void;
   onStartWatch: () => void;
   /** Open the memory editor for them (name, relation, contact, birthday). */
   onEditMemory?: () => void;
@@ -178,6 +180,7 @@ export function PersonPage(props: PersonPageProps) {
         <span><strong>{h.symptom}</strong><small>{h.severity} · {h.startedAt ? longDay(h.startedAt) : ''}{h.resolvedAt ? ` – ${longDay(h.resolvedAt)}` : ''}</small></span><Icon name="chevron" />
       </button></li>)}</ul>
       {!row.isPet && <button type="button" className="cp-outline pp-start" onClick={props.onStartWatch}><Icon name="plus" /> Start a health watch</button>}
+      {props.onFood && <button type="button" className="cp-outline pp-start" onClick={props.onFood}><Icon name="food" /> {row.name.split(/\s+/)[0]}’s food log</button>}
     </Panel>,
     about: <AboutPanel key="about" row={row} about={about} relation={relation} grade={grade} gradeText={gradeText} age={age} nextBirthday={nextBirthday} factCount={filed.length + (data?.memories.length || 0)}
       own={data} busy={busy} onSave={payload => run('about', () => dashboardApi.savePerson(row.id, tokens, payload))} onMemories={() => setTab('memories')} />,

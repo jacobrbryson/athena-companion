@@ -1524,6 +1524,7 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
         events={events} timeZone={timeZone} now={now} watches={sickFamily} chores={chores}
         choresNote={ready(summary?.familyChores) ? null : unavailable('familyChores', 'Family Chores')}
         onAsk={onAsk} onBack={go('Family')} onCalendar={go('Calendar')} onOpenPerson={k => navigate(personPath(k))} onOpenWatch={uuid => navigate(healthWatchPath(uuid))}
+        onFood={row.childUuid ? () => navigate(`/health/nutrition?kid=${encodeURIComponent(row.childUuid!)}`) : undefined}
         onStartWatch={() => setFamilyHealthEdit({ name: row.name })} onEditMemory={() => setFamilyEdit(row)} />
         : <div className="hp pp"><div className="pp-toolbar"><button type="button" className="hp-link" onClick={go('Family')}>← Family</button></div><p className="hp-empty">{loading ? 'Loading…' : 'That person isn’t in your family memories any more.'}</p></div>}
     >{familyEditors()}</SectionPage>;

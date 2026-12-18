@@ -6,6 +6,7 @@ import { GUARDIANS_HEADER } from './GuardiansOverview';
 import { kidApi, kidSound, photoForProof, type KidBadge, type KidGuardian, type KidHome as KidHomeData, type KidRecord, type KidSafety, type KidStep, type KidUpcoming, type StopState } from '../api/kid';
 import './kid.css';
 import { KidCamera } from './KidCamera';
+import { KidFood } from '../lazyPages';
 
 /**
  * A kid's Companion (owner, 11-23): the Guardians theme made playful, for old
@@ -13,11 +14,11 @@ import { KidCamera } from './KidCamera';
  * is the console's own chat. No cameras, controls, codes or other families'
  * details beyond first names — the server never sends them.
  */
-export type KidTab = 'base' | 'missions' | 'team' | 'me' | 'athenaCard';
+export type KidTab = 'base' | 'missions' | 'team' | 'food' | 'me' | 'athenaCard';
 
 /** Each kid page has its own address (owner, 11-24); Base is the home page and Athena is /chat. */
-const KID_TAB_PATH: Record<KidTab, string> = { base: '/', missions: '/missions', team: '/team', me: '/me', athenaCard: '/team/athena' };
-export const KID_PATHS = ['/missions', '/team', '/me', '/team/athena'];
+const KID_TAB_PATH: Record<KidTab, string> = { base: '/', missions: '/missions', team: '/team', food: '/food', me: '/me', athenaCard: '/team/athena' };
+export const KID_PATHS = ['/missions', '/team', '/food', '/me', '/team/athena'];
 export const kidTabPath = (t: KidTab) => KID_TAB_PATH[t];
 export function kidTabFromPath(pathname: string): KidTab {
   const path = pathname.replace(/\/+$/, '') || '/';
@@ -29,6 +30,7 @@ const TABS: { key: KidTab | 'athena'; label: string; icon: string }[] = [
   { key: 'missions', label: 'Missions', icon: '🗺️' },
   { key: 'athena', label: 'Athena', icon: '' },
   { key: 'team', label: 'Team', icon: '👥' },
+  { key: 'food', label: 'Food', icon: '🍎' },
   { key: 'me', label: 'Me', icon: '🛡️' },
 ];
 
@@ -752,6 +754,9 @@ export function KidHome({ tab, data, error, picture, onTab, onAthena, onSignOut,
       )}
 
       {tab === 'athenaCard' && data.guardian && <AthenaPage data={data} onBack={() => onTab('team')} onMissions={() => onTab('missions')} onIspy={() => setIspyOpen(true)} />}
+
+      {/* Their own food log (2026-12-17); works with or without a Guardians team. */}
+      {tab === 'food' && <KidFood />}
 
       {tab === 'me' && (
         <div className="kid-stack">

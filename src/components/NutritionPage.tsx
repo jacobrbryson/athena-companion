@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { healthPlanApi, localDay, type EntryDraft, type NutritionDay, type NutritionEntry, type NutritionFavorite, type NutritionHistory, type NutritionTargets } from '../api/healthPlan';
+import { useSearchParams } from 'react-router-dom';
+import { HealthPlanApiContext, foodKids, healthPlanApiFor, useHealthPlanApi, localDay, type FoodDislike, type FoodKid, type EntryDraft, type NutritionDay, type NutritionEntry, type NutritionFavorite, type NutritionHistory, type NutritionTargets } from '../api/healthPlan';
 import { FOOD_BLANK, FoodFields, Icon, MACROS, Modal, Ring, SodiumFiber, TargetsForm, TodayFoodLog, draftOf, foodOfDraft, kcalOf, nutrientsOf, recentEntry, type FoodDraft } from './HealthPage';
 import { GroceryList, useGroceryList, useProvisions } from './GroceryList';
 import { PageHeader } from './PageHeader';
@@ -69,6 +70,7 @@ function NutrientAverages({ days, targets }: { days: Day[]; targets: NutritionTa
 const pictures = new Map<string, Promise<string>>();
 /** A favorite's picture, fetched with the client header once it scrolls into view. Anything else shows the plate icon. */
 function FoodPic({ favorite, label, food }: { favorite?: string | null; label: string; food: boolean }) {
+  const healthPlanApi = useHealthPlanApi();
   const [src, setSrc] = useState<string | null>(null);
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -142,6 +144,7 @@ function Gauge({ value, target, color, icon, label }: { value: number; target: n
 
 /** Add a favorite, or edit one. Adding can start from a food logged lately. */
 function FavoriteEditor({ favorite, favorites, recent, onClose, onSaved }: { favorite: NutritionFavorite | null; favorites: NutritionFavorite[]; recent: NutritionFavorite[]; onClose: () => void; onSaved: (n: NutritionDay, what: string) => void }) {
+  const healthPlanApi = useHealthPlanApi();
   const [draft, setDraft] = useState<FoodDraft>(favorite ? draftOf(favorite) : FOOD_BLANK);
   const [from, setFrom] = useState<NutritionFavorite | null>(null);
   const [busy, setBusy] = useState(false);
@@ -224,6 +227,16 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
   groceriesNote: ReactNode;
   onAsk: (text: string) => void; onHealth: () => void; onProvisions: () => void;
 }) {
+  // Whose food: theirs, or one of their children's with ?kid=<uuid> (2026-12-17). The child's log
+  // lives on the child's own profile; every call below and in the shared food screens carries it.
+  const [params, setParams] = useSearchParams();
+  const kidUuid = params.get('kid');
+  const [kids, setKids] = useState<FoodKid[]>([]);
+  useEffect(() => { foodKids().then(r => setKids(r.kids), () => setKids([])); }, []);
+  const kid = kids.find(k => k.uuid === kidUuid) || null;
+  const whose = kid ? `${kid.first_name}’s` : 'your';
+  const healthPlanApi = useMemo(() => healthPlanApiFor(kidUuid), [kidUuid]);
+  const pick = (uuid: string | null) => setParams(p => { const next = new URLSearchParams(p); if (uuid) next.set('kid', uuid); else next.delete('kid'); return next; }, { replace: true });
   const [data, setData] = useState<NutritionHistory | null>(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('overview');
@@ -239,8 +252,10 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
   const load = useCallback(() => {
     const mine = ++asked.current;
     healthPlanApi.history().then(d => { if (mine === asked.current) { setData(d); setError(''); } })
-      .catch(e => { if (mine === asked.current) setError((e as Error).message || 'Your nutrition couldn’t load.'); });
-  }, []);
+      .catch(e => { if (mine === asked.current) setError((e as Error).message || 'Nutrition couldn’t load.'); });
+  }, [healthPlanApi]);
+  // Another person's page starts empty, never showing the last person's numbers.
+  useEffect(() => { setData(null); setNote(null); setLogDay(null); setEditing(null); }, [kidUuid]);
   useEffect(load, [load]);
   // A change answers with today; the days, the streak and the starred entries are then re-read.
   const changed = useCallback((nutrition: NutritionDay) => { setData(d => d && { ...d, nutrition }); load(); }, [load]);
@@ -279,6 +294,12 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
   const kcal = food?.totals.calories ?? 0;
   const planMeals = () => {
     const so = MACROS.filter(m => targets?.[m.target]).map(m => `${n0(food?.totals[m.key] ?? 0)} of ${n0(targets![m.target]!)}${m.unit || ' kcal'} ${m.label.toLowerCase()}`);
+    if (kid) {
+      const likes = favorites.slice(0, 12).map(f => f.label);
+      const nots = (food?.dislikes || []).slice(0, 12).map(d => d.label);
+      onAsk(`Plan ${kid.first_name}'s next meals.${so.length ? ` So far today ${kid.first_name} has had ${so.join(', ')}.` : ''} Fit what's left of ${kid.first_name}'s targets${likes.length ? `, using foods ${kid.first_name} likes where they work (${likes.join(', ')})` : ''}${nots.length ? `, and nothing ${kid.first_name} dislikes (${nots.join(', ')})` : ''}.`);
+      return;
+    }
     onAsk(`Plan my next meals.${so.length ? ` So far today I've had ${so.join(', ')}.` : ''} Give me ideas that fit what's left of my nutrition targets${favorites.length ? ', using my favorite foods where they work' : ''}.`);
   };
 
@@ -339,7 +360,7 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
     </div>
     <div className="nut-grid nut-g4">
       <Panel icon="bulb" tone="hp-amber-text" title="Insights">
-        {insights.length ? <ul className="nut-insights">{insights.slice(0, 4).map(i => <li key={i.title}><button type="button" onClick={() => onAsk(`About my nutrition over the ${label}: "${i.title}" (${i.detail}) What would you do?`)}>
+        {insights.length ? <ul className="nut-insights">{insights.slice(0, 4).map(i => <li key={i.title}><button type="button" onClick={() => onAsk(`About ${kid ? `${kid.first_name}'s` : 'my'} nutrition over the ${label}: "${i.title}" (${i.detail}) What would you do?`)}>
           <span className={`nut-badge nut-badge-${i.tone}`}><Icon name={i.icon} /></span><div><strong>{i.title}</strong><small>{i.detail}</small></div><Icon name="chevron" className="hp-chev" /></button></li>)}</ul>
           : <p className="hp-empty">{targets ? 'Insights start after a full day of logged food.' : 'Set your targets and insights start here.'}</p>}
       </Panel>
@@ -350,7 +371,7 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
             <div><strong>{monthCalories.target ? `${Math.round((monthCalories.hits / month.days) * 100)}%` : '—'}</strong><small>{monthCalories.target ? 'days on calorie target' : 'no calorie target'}</small></div></div>{hasNutrients && <NutrientAverages days={monthDays} targets={targets} />}</>
           : <p className="hp-empty">No full days logged this month yet.</p>}</Panel>
       </div>
-      <section className="hp-panel nut-plan"><button type="button" onClick={planMeals}><Icon name="bowl" /><div><strong>Plan Your Next Meals</strong><small>Get meal ideas that fit your targets and favorites.</small></div><span><Icon name="chevron" /></span></button></section>
+      <section className="hp-panel nut-plan"><button type="button" onClick={planMeals}><Icon name="bowl" /><div><strong>{kid ? `Plan ${kid.first_name}’s Next Meals` : 'Plan Your Next Meals'}</strong><small>Get meal ideas that fit {whose} targets and favorites.</small></div><span><Icon name="chevron" /></span></button></section>
     </div>
   </>;
 
@@ -368,6 +389,9 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
           <button type="button" className="nut-act-star" disabled={busy} aria-label={`Add ${f.label} to favorites`} title="Add to favorites" onClick={() => void run(() => healthPlanApi.saveFavorite(favoriteBody(f)), `Added ${f.label} to favorites.`, 'Couldn’t add that favorite.')}><Icon name="star" /></button></span>
       </li>)}</ul> : <p className="hp-empty">Foods you log that aren’t favorites show up here.</p>}
     </Panel>
+    <Dislikes list={food?.dislikes} busy={busy} whose={whose}
+      onAdd={label => run(() => healthPlanApi.addDislike(label), `Added ${label} to disliked foods.`, 'Couldn’t add that.')}
+      onRemove={d => void run(() => healthPlanApi.removeDislike(d.uuid), `Took ${d.label} off disliked foods.`, 'Couldn’t remove that.')} />
   </div>;
 
   const mealsTab = () => <Panel icon="clock" tone="nut-cyan" title={`Meals, ${label}`}>
@@ -415,9 +439,13 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
   };
 
   const ranged = tab !== 'log' && tab !== 'favorites';
-  return <div className="hp cp fp nut">
-    <PageHeader eyebrow="HEALTH & PERFORMANCE" title="Nutrition" blurb="Food, goals, and healthy habits."
+  return <HealthPlanApiContext.Provider value={healthPlanApi}><div className="hp cp fp nut">
+    <PageHeader eyebrow="HEALTH & PERFORMANCE" title={kid ? `${kid.first_name}’s Nutrition` : 'Nutrition'} blurb={kid ? `${kid.first_name}’s food, targets, favorites and dislikes. ${kid.first_name} can log from their own Base too.` : 'Food, goals, and healthy habits.'}
       controls={<div className="nut-controls"><button type="button" className="hp-link" onClick={onHealth}><Icon name="chevronLeft" /> Health</button>
+        {kids.length > 0 && <div className="hp-tabs nut-whose" role="group" aria-label="Whose food">
+          <button type="button" aria-pressed={!kid} className={!kid ? 'active' : ''} onClick={() => pick(null)}>Me</button>
+          {kids.map(k => <button key={k.uuid} type="button" aria-pressed={kid?.uuid === k.uuid} className={kid?.uuid === k.uuid ? 'active' : ''} onClick={() => pick(k.uuid)}>{k.first_name}</button>)}
+        </div>}
         {ranged && <label className="nut-range"><Icon name="calendar" /><select aria-label="Time range" value={range} onChange={e => setRange(Number(e.target.value) as Range)}>{RANGES.map(r => <option key={r} value={r}>Last {r} Days</option>)}</select></label>}</div>} />
     <SectionTabs tabs={TABS} active={tab} onChange={t => { setTab(t); setNote(null); }} label="Nutrition sections" panelId="nutrition-panel" />
     {note && <p className={`nut-note${note.ok ? '' : ' nut-note-bad'}`} role={note.ok ? 'status' : 'alert'}>{note.text}{note.undo && <button type="button" className="hp-link" disabled={busy} onClick={note.undo}>Undo</button>}</p>}
@@ -431,5 +459,27 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
     {logDay && <TodayFoodLog food={food} targets={targets} date={logDay} onClose={closeLog} onChanged={changed} />}
     {editing && <FavoriteEditor favorite={editing === 'new' ? null : editing} favorites={favorites} recent={recent} onClose={closeEditor}
       onSaved={(n, text) => { changed(n); setEditing(null); setNote({ ok: true, text }); }} />}
-  </div>;
+  </div></HealthPlanApiContext.Provider>;
+}
+
+/** Disliked foods (2026-12-17): names only. Meal ideas steer around them and food search marks them. */
+function Dislikes({ list, busy, whose, onAdd, onRemove }: { list: FoodDislike[] | undefined; busy: boolean; whose: string; onAdd: (label: string) => Promise<void>; onRemove: (d: FoodDislike) => void }) {
+  const [text, setText] = useState('');
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    const label = text.trim();
+    if (!label) return;
+    await onAdd(label);
+    setText('');
+  };
+  return <Panel icon="close" tone="nut-red" title={<>Disliked foods <em className="nut-count">{list?.length ?? 0}</em></>}>
+    {!list ? <p className="hp-empty">Disliked foods aren’t set up on this server yet.</p> : <>
+      {list.length ? <ul className="nut-dislikes">{list.map(d => <li key={d.uuid}>{d.label}<button type="button" disabled={busy} aria-label={`Take ${d.label} off disliked foods`} title="Remove" onClick={() => onRemove(d)}><Icon name="close" /></button></li>)}</ul>
+        : <p className="hp-empty">Nothing yet. Foods on this list stay out of {whose} meal ideas.</p>}
+      <form className="nut-dislike-add" onSubmit={e => void add(e)}>
+        <input value={text} onChange={e => setText(e.target.value)} placeholder="Mushrooms" maxLength={120} aria-label="A food to add to disliked foods" />
+        <button type="submit" className="nut-add" disabled={busy || !text.trim()}><Icon name="plus" /> Add</button>
+      </form>
+    </>}
+  </Panel>;
 }

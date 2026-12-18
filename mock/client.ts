@@ -1087,7 +1087,33 @@ type MockPlanState = {
   targets: Record<string, number | null> | null;
   entries: ({ uuid: string; eaten_on: string; label: string; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; water_oz: number | null; source?: string; serving?: string | null; barcode?: string | null; created_at: string } & MockNutrients)[];
   favorites?: ({ uuid: string; label: string; calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null; water_oz: number | null; serving: string | null; barcode: string | null } & MockNutrients)[];
+  dislikes?: { uuid: string; label: string }[];
 };
+/** Whose plan the request is about: the adult's, a child's (?for=, 2026-12-17), or the signed-in kid's (mock_kid). */
+let planKey = 'mock_health_plan';
+const MOCK_KIDS = [{ uuid: 'kid-thomas', name: 'Thomas Bryson', first_name: 'Thomas' }, { uuid: 'kid-skylar', name: 'Skylar Bryson', first_name: 'Skylar' }];
+function mockKidPlan(): MockPlanState {
+  const today = planDay(new Date());
+  const at = (h: number) => new Date(new Date().setHours(h, 0, 0, 0)).toISOString();
+  return {
+    program: null, marks: {}, targets: { calories: 1800, protein_g: 45, carbs_g: null, fat_g: null, water_oz: 48 },
+    entries: [
+      { uuid: 'kf-1', eaten_on: today, label: 'Cheerios with milk', calories: 230, protein_g: 8, carbs_g: 40, fat_g: 4, water_oz: null, source: 'described', serving: '1 bowl', created_at: at(7) },
+      { uuid: 'kf-2', eaten_on: today, label: 'PB&J sandwich', calories: 380, protein_g: 13, carbs_g: 48, fat_g: 16, water_oz: null, source: 'favorite', created_at: at(12) },
+      { uuid: 'kf-3', eaten_on: today, label: 'Water', calories: null, protein_g: null, carbs_g: null, fat_g: null, water_oz: 16, created_at: at(13) },
+      { uuid: 'kf-4', eaten_on: planAdd(today, -1), label: 'Mac and cheese', calories: 450, protein_g: 15, carbs_g: 55, fat_g: 18, water_oz: null, source: 'photo', created_at: new Date(Date.now() - DAY).toISOString() },
+    ],
+    favorites: [{ uuid: 'kfav-1', label: 'PB&J sandwich', calories: 380, protein_g: 13, carbs_g: 48, fat_g: 16, water_oz: null, serving: '1 sandwich', barcode: null }],
+    dislikes: [{ uuid: 'kd-1', label: 'Mushrooms' }],
+  };
+}
+/** A kid's answers, as core_api familyFood.kidView makes them: what they ate and their water, never a number. */
+function mockKidView(body: any) {
+  const entry = (e: any) => e && { uuid: e.uuid, eaten_on: e.eaten_on, label: e.label, portions: e.portions ?? 1, water_oz: e.water_oz ?? null, source: e.source, serving: e.serving ?? null, favorite: e.favorite ?? null, created_at: e.created_at };
+  const food = (f: any) => ({ uuid: f.uuid, label: f.label, serving: f.serving ?? null });
+  const day = (n: any) => n && { date: n.date, entries: n.entries.map(entry), totals: { water_oz: n.totals.water_oz || 0 }, days: n.days.map((d: any) => ({ date: d.date, logged: d.logged, totals: { water_oz: d.totals.water_oz || 0 } })), favorites: (n.favorites || []).map(food), recent: (n.recent || []).map(food), dislikes: n.dislikes || [] };
+  return { ...(body.nutrition ? { nutrition: day(body.nutrition) } : {}), ...(body.entry ? { entry: entry(body.entry) } : {}), ...(body.how ? { how: body.how } : {}) };
+}
 const planDay = (d: Date) => d.toLocaleDateString('en-CA');
 const planAdd = (date: string, days: number) => new Date(Date.parse(`${date}T12:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 const planMonday = (date: string) => planAdd(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7));
@@ -1107,8 +1133,9 @@ function mockSymptoms(): SymptomEntry[] {
   ];
 }
 function mockPlanState(): MockPlanState {
-  const stored = localStorage.getItem('mock_health_plan');
+  const stored = localStorage.getItem(planKey);
   if (stored) return JSON.parse(stored);
+  if (planKey !== 'mock_health_plan') return mockKidPlan();
   const today = planDay(new Date());
   const s = (weekday: number, kind: string, title: string, focus: string | null, detail: string | null = null, exercises: string[] = []) => ({ uuid: `ses-${weekday}`, weekday, kind, title, focus, detail, exercises });
   const at = (h: number) => new Date(new Date().setHours(h, 0, 0, 0)).toISOString();
@@ -1136,7 +1163,7 @@ function mockPlanState(): MockPlanState {
     ],
   };
 }
-const savePlan = (state: MockPlanState) => localStorage.setItem('mock_health_plan', JSON.stringify(state));
+const savePlan = (state: MockPlanState) => localStorage.setItem(planKey, JSON.stringify(state));
 function mockProgram(state: MockPlanState, today: string) {
   const prog = state.program;
   if (!prog) return null;
@@ -1177,7 +1204,7 @@ function mockNutrition(state: MockPlanState, today: string) {
   const recent = [...state.entries].sort((a, b) => (a.eaten_on === b.eaten_on ? b.created_at.localeCompare(a.created_at) : b.eaten_on.localeCompare(a.eaten_on)))
     .filter(e => { const k = e.label.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 25)
     .map(mockServing);
-  return { date: today, favorites, recent, entries: todays, totals: totals(todays), nutrients: mockNutrients(todays as MockPlanState['entries']), days: Array.from({ length: 7 }, (_, i) => { const date = planAdd(today, i - 6); const rows = state.entries.filter(e => e.eaten_on === date); return { date, logged: rows.length > 0, totals: totals(rows), nutrients: mockNutrients(rows) }; }) };
+  return { date: today, favorites, recent, dislikes: state.dislikes || [], entries: todays, totals: totals(todays), nutrients: mockNutrients(todays as MockPlanState['entries']), days: Array.from({ length: 7 }, (_, i) => { const date = planAdd(today, i - 6); const rows = state.entries.filter(e => e.eaten_on === date); return { date, logged: rows.length > 0, totals: totals(rows), nutrients: mockNutrients(rows) }; }) };
 }
 
 /** A cooling week in Troutman with the first frost on the third night, in local time. */
@@ -1631,7 +1658,19 @@ async function route(method: string, path: string, body?: any): Promise<any> {
     keep(entries);
     return { entry: entries[at] };
   }
-  if (p.startsWith('/api/v1/dashboard/health/plan') || p.startsWith('/api/v1/dashboard/health/program') || p.startsWith('/api/v1/dashboard/health/targets') || p.startsWith('/api/v1/dashboard/health/nutrition') || p.startsWith('/api/v1/dashboard/health/favorites') || p.startsWith('/api/v1/dashboard/health/foods')) {
+  if (p === '/api/v1/dashboard/health/kids') {
+    if (localStorage.getItem('mock_kid') === 'true') fail(403, 'This feature is for adult accounts');
+    return { kids: MOCK_KIDS };
+  }
+  if (p.startsWith('/api/v1/dashboard/health/plan') || p.startsWith('/api/v1/dashboard/health/program') || p.startsWith('/api/v1/dashboard/health/targets') || p.startsWith('/api/v1/dashboard/health/nutrition') || p.startsWith('/api/v1/dashboard/health/favorites') || p.startsWith('/api/v1/dashboard/health/foods') || p.startsWith('/api/v1/dashboard/health/dislikes')) {
+    // Kids' food logs (2026-12-17): ?for= a child of theirs, or a kid signed in, who sees no numbers.
+    const kidSelf = localStorage.getItem('mock_kid') === 'true';
+    const forKid = url.searchParams.get('for');
+    if (forKid && (kidSelf || !MOCK_KIDS.some(k => k.uuid === forKid))) fail(kidSelf ? 403 : 404, kidSelf ? 'This feature is for adult accounts' : "That child isn't in your family.");
+    const kidRoutes = /^\/api\/v1\/dashboard\/health\/(nutrition(\/(scan|describe|[^/]+\/repeat|[^/]+))?|favorites(\/[^/]+(\/(log|image))?)?|dislikes(\/[^/]+)?)$/;
+    if (kidSelf && (!kidRoutes.test(p) || p.endsWith('/history') || method === 'PATCH')) fail(403, 'This feature is for adult accounts');
+    planKey = kidSelf ? 'mock_health_plan:kid-thomas' : forKid ? `mock_health_plan:${forKid}` : 'mock_health_plan';
+    const answer = await (async (): Promise<any> => {
     const state = mockPlanState();
     const today = url.searchParams.get('today') || body?.today || planDay(new Date());
     if (p === '/api/v1/dashboard/health/plan') return { program: mockProgram(state, today), targets: state.targets, nutrition: mockNutrition(state, today) };
@@ -1735,7 +1774,37 @@ async function route(method: string, path: string, body?: any): Promise<any> {
       savePlan(state);
       return { nutrition: mockNutrition(state, today) };
     }
-    if (p === '/api/v1/dashboard/health/favorites' && method === 'POST') { star(body); savePlan(state); return { nutrition: mockNutrition(state, today) }; }
+    if (p === '/api/v1/dashboard/health/favorites' && method === 'POST') {
+      if (body.entry) {
+        const e = state.entries.find(x => x.uuid === body.entry);
+        if (!e) fail(404, 'Not found.');
+        star(mockServing(e));
+      } else if (localStorage.getItem('mock_kid') === 'true') fail(400, 'Star one of the foods you logged.');
+      else star(body);
+      savePlan(state);
+      return { nutrition: mockNutrition(state, today) };
+    }
+    if (p.endsWith('/repeat')) {
+      const e = state.entries.find(x => x.uuid === decodeURIComponent(p.split('/')[6]));
+      if (!e) fail(404, 'Not found.');
+      log({ ...mockServing(e), eaten_on: body.eaten_on }, 'manual');
+      savePlan(state);
+      return { nutrition: mockNutrition(state, today) };
+    }
+    if (p === '/api/v1/dashboard/health/dislikes' && method === 'POST') {
+      const label = String(body.label || '').trim();
+      if (!label) fail(400, 'Say which food.');
+      if (!(state.dislikes ||= []).some(d => d.label.toLowerCase() === label.toLowerCase())) state.dislikes.push({ uuid: `dis-${Date.now()}`, label });
+      state.dislikes.sort((a, b) => a.label.localeCompare(b.label));
+      savePlan(state);
+      return { nutrition: mockNutrition(state, today) };
+    }
+    if (p.startsWith('/api/v1/dashboard/health/dislikes/') && method === 'DELETE') {
+      const uuid = decodeURIComponent(p.split('/').pop() || '');
+      state.dislikes = (state.dislikes || []).filter(d => d.uuid !== uuid);
+      savePlan(state);
+      return { nutrition: mockNutrition(state, today) };
+    }
     if (p.endsWith('/log') && p.startsWith('/api/v1/dashboard/health/favorites/')) {
       const fav = state.favorites?.find(f => f.uuid === decodeURIComponent(p.split('/')[6]));
       if (!fav) fail(404, 'Not found.');
@@ -1766,6 +1835,10 @@ async function route(method: string, path: string, body?: any): Promise<any> {
       savePlan(state);
       return { nutrition: mockNutrition(state, today) };
     }
+    return undefined;
+    })();
+    if (answer === undefined) fail(404, 'Not found.');
+    return kidSelf ? mockKidView(answer) : answer;
   }
   if (p === '/api/v1/access') {
     if (!signedIn) fail(401, 'Not authenticated');

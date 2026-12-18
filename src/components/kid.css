@@ -557,3 +557,34 @@
 .kid-game-new { position: absolute; top: calc(8 * var(--k)); right: calc(10 * var(--k)); min-width: calc(26 * var(--k)); padding: 0 calc(6 * var(--k)); border-radius: 99px; background: #ff4d6d; color: #fff; font: 900 calc(15 * var(--k))/calc(26 * var(--k)) system-ui,sans-serif; font-style: normal; }
 .kid-game-tag { position: absolute; top: calc(8 * var(--k)); left: calc(10 * var(--k)); padding: 0 calc(8 * var(--k)); border-radius: 99px; background: #ffc94d; color: #2a1a00; font: 900 calc(12 * var(--k))/calc(22 * var(--k)) system-ui,sans-serif; font-style: normal; letter-spacing: .08em; }
 .kid-game-new-game { border-color: #ffc94d; background: linear-gradient(160deg,#2e2300,#062a40); }
+
+/* Food (KidFood.tsx, 2026-12-17): their own food log, no numbers. */
+.kid-food { display: flex; flex-direction: column; gap: calc(14 * var(--k)); }
+.kid-food-days { display: flex; gap: calc(10 * var(--k)); }
+.kid-food-days .kid-btn { flex: 0 0 auto; min-width: calc(150 * var(--k)); }
+.kid-food-cheer { color: #a9f0d1; font-weight: 700; }
+.kid-food-add form, .kid-food-nope-add { display: flex; gap: calc(10 * var(--k)); }
+.kid-food input { flex: 1; min-width: 0; min-height: calc(56 * var(--k)); padding: 0 calc(16 * var(--k)); border-radius: calc(16 * var(--k)); border: 2px solid #1d5f80; background: #031826; color: #f3fbff; font: 600 calc(18 * var(--k)) system-ui,sans-serif; }
+.kid-food input:focus { outline: none; border-color: #35e3ff; }
+.kid-food-photo { width: 100%; margin-top: calc(10 * var(--k)); }
+.kid-food-water { display: flex; flex-direction: column; }
+.kid-food-water .kid-btn { margin-top: auto; }
+.kid-food-cups { display: flex; flex-wrap: wrap; gap: calc(6 * var(--k)); margin-bottom: calc(12 * var(--k)); font-size: calc(30 * var(--k)); }
+.kid-food-cups span { opacity: .25; filter: grayscale(1); }
+.kid-food-cups span.on { opacity: 1; filter: none; }
+.kid-food-list { display: flex; flex-direction: column; gap: calc(8 * var(--k)); margin: 0; padding: 0; list-style: none; }
+.kid-food-list li { display: flex; align-items: center; gap: calc(12 * var(--k)); padding: calc(10 * var(--k)) calc(12 * var(--k)); border-radius: calc(14 * var(--k)); background: #06192699; font-size: calc(18 * var(--k)); }
+.kid-food-list b { flex: 1; min-width: 0; }
+.kid-food-list small { color: #8fc7de; font-size: calc(13 * var(--k)); }
+.kid-food-when { width: calc(92 * var(--k)); color: #8fe9ff; font-size: calc(13 * var(--k)); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.kid-food-star, .kid-food-x { width: calc(44 * var(--k)); height: calc(44 * var(--k)); border-radius: 50%; border: 2px solid #1d5f80; background: transparent; color: #cfe6f2; font-size: calc(20 * var(--k)); }
+.kid-food-star.on { border-color: #f6c33a; }
+.kid-food-chips { display: flex; flex-wrap: wrap; gap: calc(8 * var(--k)); }
+.kid-food-chip { display: inline-flex; align-items: center; gap: calc(6 * var(--k)); min-height: calc(46 * var(--k)); padding: 0 calc(16 * var(--k)); border-radius: calc(23 * var(--k)); border: 2px solid #f6c33a88; background: #2a210688; color: #ffeab0; font: 700 calc(16 * var(--k)) system-ui,sans-serif; }
+.kid-food-chip-dim { border-color: #2fb8e088; background: #062a4088; color: #c9f4ff; }
+.kid-food-nope { border-color: #ff8a7a88; background: #2c121688; color: #ffd2cd; }
+.kid-food-nope button { border: 0; background: transparent; color: #ff9b8a; font-size: calc(16 * var(--k)); }
+.kid-food-sub { margin: calc(14 * var(--k)) 0 calc(8 * var(--k)); font: 800 calc(14 * var(--k)) system-ui,sans-serif !important; letter-spacing: .06em; text-transform: uppercase; color: #8fe9ff !important; }
+.kid-food-nope-add { margin-top: calc(12 * var(--k)); }
+.kid-food-fine { text-align: center; font-size: calc(13 * var(--k)); opacity: .8; }
+@media (max-width: 760px) { .kid-food .kid-two { grid-template-columns: 1fr; } }

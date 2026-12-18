@@ -188,3 +188,15 @@
   .nut-macros button { flex: 1; padding: 7px 2px; }
 }
 @container nut (max-width: 400px) { .nut-score { gap: 14px; } .nut-score .hp-ring { zoom: .82; } }
+
+/* Whose food (2026-12-17): Me, or one of the children's logs. */
+.nut-whose button { min-width: 64px; }
+/* Disliked foods. */
+.nut-red { color: #ff8a7a; }
+.nut-dislikes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.nut-dislikes li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border: 1px solid #6a3038; border-radius: 999px; background: #2c121688; color: #ffd2cd; font-size: 13px; }
+.nut-dislikes button { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #ff9b8a; cursor: pointer; }
+.nut-dislikes button:hover { background: #ff8a7a22; }
+.nut-dislikes .hp-icon { width: 12px; height: 12px; }
+.nut-dislike-add { display: flex; gap: 8px; margin-top: 14px; }
+.nut-dislike-add input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid #2c6a80; border-radius: 8px; background: #04222eaa; color: #dcecf6; font-size: 13px; }
