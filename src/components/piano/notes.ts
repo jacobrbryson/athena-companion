@@ -115,7 +115,7 @@ export interface Song { id: string; title: string; clef: Clef; notes: [string, n
 const tune = (s: string): [string, number][] =>
   s.trim().split(/\s+/).map(t => { const [n, b] = t.split(':'); return [n, Number(b || 1)]; });
 
-/** Old public-domain tunes, white keys only, with beats for the playback. */
+/** Old public-domain tunes, white keys only, with beats for the playback. Never a song still under copyright (owner asked for two, 12-17; these stand in). */
 export const SONGS: Song[] = [
   { id: 'hot-cross-buns', title: 'Hot Cross Buns', clef: 'treble', notes: tune('E4 D4 C4:2 E4 D4 C4:2 C4:.5 C4:.5 C4:.5 C4:.5 D4:.5 D4:.5 D4:.5 D4:.5 E4 D4 C4:2') },
   { id: 'mary', title: 'Mary Had a Little Lamb', clef: 'treble', notes: tune('E4 D4 C4 D4 E4 E4 E4:2 D4 D4 D4:2 E4 G4 G4:2 E4 D4 C4 D4 E4 E4 E4 E4 D4 D4 E4 D4 C4:4') },
@@ -125,8 +125,12 @@ export const SONGS: Song[] = [
   { id: 'london-bridge', title: 'London Bridge', clef: 'treble', notes: tune('G4:1.5 A4:.5 G4 F4 E4 F4 G4:2 D4 E4 F4:2 E4 F4 G4:2 G4:1.5 A4:.5 G4 F4 E4 F4 G4:2 D4:2 G4:2 E4 C4:2') },
   { id: 'saints', title: 'When the Saints Go Marching In', clef: 'treble', notes: tune('C4 E4 F4 G4:4 C4 E4 F4 G4:4 C4 E4 F4 G4:2 E4:2 C4:2 E4:2 D4:4') },
   { id: 'row-boat', title: 'Row, Row, Row Your Boat', clef: 'treble', notes: tune('C4:1.5 C4:1.5 C4 D4:.5 E4:1.5 E4 D4:.5 E4 F4:.5 G4:3 C5:.5 C5:.5 C5:.5 G4:.5 G4:.5 G4:.5 E4:.5 E4:.5 E4:.5 C4:.5 C4:.5 C4:.5 G4 F4:.5 E4 D4:.5 C4:3') },
+  // Rossini, William Tell Overture finale (1829), the galop, moved to C so it stays on white keys and under G5. Simplified.
+  { id: 'william-tell', title: 'William Tell Overture', clef: 'treble', notes: tune('G4:.5 G4:.5 G4 G4:.5 G4:.5 G4 G4:.5 G4:.5 C5 D5 E5:2 G4:.5 G4:.5 G4 G4:.5 G4:.5 G4 G4:.5 G4:.5 E5 D5 B4:2 G4:.5 G4:.5 G4 G4:.5 G4:.5 G4 G4:.5 G4:.5 C5 D5 E5:2 C5:.5 E5:.5 D5:.5 B4:.5 C5:2') },
   { id: 'bass-ode', title: 'Ode to Joy (low)', clef: 'bass', notes: tune('E3 E3 F3 G3 G3 F3 E3 D3 C3 C3 D3 E3 E3:1.5 D3:.5 D3:2') },
   { id: 'bass-mary', title: 'Mary Had a Little Lamb (low)', clef: 'bass', notes: tune('E3 D3 C3 D3 E3 E3 E3:2 D3 D3 D3:2 E3 G3 G3:2') },
+  // Holst, "Mars, the Bringer of War" (The Planets, 1914-16): its marching five-beat rhythm on low G, with the theme climbing over it. White keys only, simplified.
+  { id: 'mars', title: 'Mars, the Bringer of War (low)', clef: 'bass', notes: tune('G2:.33 G2:.33 G2:.34 G2 G2 G2:.5 G2:.5 G2 G2:.33 G2:.33 G2:.34 G2 G2 G2:.5 G2:.5 G2 G3:2 A3 B3:2 C4:3 B3 A3 G3:4 G2:.33 G2:.33 G2:.34 G2 G2 G2:.5 G2:.5 G2 G2:4') },
 ];
 
 /** Songs whose every note the kid can read at this level, in the clef they're written in. */
