@@ -1328,6 +1328,31 @@ async function route(method: string, path: string, body?: any): Promise<any> {
     // Signal Relay (11-24): finished runs posted from the tablet. mock_offline = 'true' makes Base unreachable.
     if (p === '/api/v1/guardian-missions/kid/relay') return { saved: Array.isArray(body?.runs) ? body.runs.length : 0 };
     if (localStorage.getItem('mock_offline') === 'true') fail(503, 'offline');
+    // The Great Taste Quest (12-17): a short list here; the server has 100. mock_taste_locked = 'true' shows the countdown.
+    if (p.startsWith('/api/v1/guardian-missions/kid/taste')) {
+      const FOODS = [['pizza', 'Pizza', 'meal'], ['strawberries', 'Strawberries', 'fruit'], ['broccoli', 'Broccoli', 'veg'], ['sushi', 'Sushi roll', 'meal'], ['olives', 'Olives', 'veg'], ['pancakes', 'Pancakes', 'breakfast'], ['mango', 'Mango', 'fruit'], ['tofu', 'Tofu', 'protein']].map(([key, name, group]) => ({ key, name, group }));
+      const saved = JSON.parse(localStorage.getItem('mock_taste') || '{}') as Record<string, { answer: string; rating: number | null }>;
+      const locked = localStorage.getItem('mock_taste_locked') === 'true';
+      const shape = (say: string[] | null) => {
+        const foods = FOODS.map(f => ({ ...f, ...(saved[f.key] || {}) }));
+        const done = foods.filter(f => 'answer' in f).length;
+        return { mission: 'm-taste', title: 'The Great Taste Quest', locked, opensAt: locked ? new Date(Date.now() + 3 * 3600e3).toISOString() : new Date(Date.now() - 3600e3).toISOString(), live: true, total: FOODS.length, done, finished: done >= FOODS.length, foods, say };
+      };
+      const m = p.match(/\/foods\/([^/]+)$/);
+      if (m && method === 'POST') {
+        const food = FOODS.find(f => f.key === m[1]);
+        if (!food) fail(404, "That food isn't on the list.");
+        const prior = saved[m[1]];
+        saved[m[1]] = { answer: body.answer, rating: body.answer === 'rated' ? Number(body.rating) : null };
+        localStorage.setItem('mock_taste', JSON.stringify(saved));
+        const done = Object.keys(saved).length;
+        const r = body.answer === 'rated' ? Number(body.rating) : body.answer;
+        const say = !prior && done >= FOODS.length ? ['All of them! You did it, Thomas!', "I wrote every single one down.", "I can't taste any of them, you know. But if I could, I think I'd start with the strawberries. Don't ask me why."]
+          : r === 5 ? [`Five stars! ${food!.name} goes on your favorites list.`] : r === 1 ? [`A one! I put ${food!.name} on your "I don't like" list.`] : r === 'want_to_try' ? [`Ooh, an adventure! ${food!.name} is on your try list now.`] : done % 4 === 0 ? ['You\'re really good at this.'] : null;
+        return { taste: shape(say) };
+      }
+      return { taste: shape(locked ? ["Rest up those taste buds, Thomas. I'll need a real food expert soon!"] : [Object.keys(saved).length ? 'Welcome back, Thomas! Let\'s keep going.' : "I can't taste anything myself, so I need a real expert. That's you, Thomas. Ready?"]) };
+    }
     // I Spy:Thomas, Skylar, Athena take turns. Skylar's turns are played "on her tablet" by the mock itself.
     if (p.startsWith('/api/v1/guardian-missions/kid/ispy')) {
       const GK = 'mock_ispy_v1';
@@ -1403,7 +1428,7 @@ async function route(method: string, path: string, body?: any): Promise<any> {
     const fresh = () => ({
       guardian: true, name: 'Thomas',
       ready: [],
-      steps: [localStorage.getItem('mock_kid_ispy') === 'true' ? { uuid: 'ks-ispy', mission: 'Teach Athena I Spy', premise: 'Athena can see through cameras, but she has never played I Spy. She needs two Guardians to teach her how.', instruction: 'Athena has never played I Spy, and she wants you to teach her. Take turns!', safety: { where: 'Inside the house', supervision: 'Ross or another adult is home', offLimits: "Outside, other people's rooms, and anything private" }, place: 'Inside the house', proof: 'game', dueAt: new Date(Date.now() + 864e5).toISOString() } : { uuid: 'ks-1', mission: 'Backyard Watcher', premise: 'Something moved past the backyard camera last night. Athena needs a Guardian to help her see.', instruction: 'Go to the front door and wave at the watcher.', safety: { where: 'Stay at the house.', supervision: 'Go with a parent or another Guardian.', offLimits: "Don't climb, enter, or get too close." }, place: 'Front door', proof: 'kid_confirm', dueAt: null }],
+      steps: [localStorage.getItem('mock_kid_taste') === 'true' ? { uuid: 'ks-taste', mission: 'The Great Taste Quest', premise: 'Athena has never tasted a single thing.', instruction: "Athena can't taste anything, so she needs a real expert. Rate 100 foods on your tablet!", safety: null, place: 'Anywhere, on your tablet', proof: 'game', game: 'taste', dueAt: new Date(Date.now() + 864e5).toISOString() } : localStorage.getItem('mock_kid_ispy') === 'true' ? { uuid: 'ks-ispy', mission: 'Teach Athena I Spy', premise: 'Athena can see through cameras, but she has never played I Spy. She needs two Guardians to teach her how.', instruction: 'Athena has never played I Spy, and she wants you to teach her. Take turns!', safety: { where: 'Inside the house', supervision: 'Ross or another adult is home', offLimits: "Outside, other people's rooms, and anything private" }, place: 'Inside the house', proof: 'game', dueAt: new Date(Date.now() + 864e5).toISOString() } : { uuid: 'ks-1', mission: 'Backyard Watcher', premise: 'Something moved past the backyard camera last night. Athena needs a Guardian to help her see.', instruction: 'Go to the front door and wave at the watcher.', safety: { where: 'Stay at the house.', supervision: 'Go with a parent or another Guardian.', offLimits: "Don't climb, enter, or get too close." }, place: 'Front door', proof: 'kid_confirm', dueAt: null }],
       reveals: [{ uuid: 'r-1', title: 'The Gateway Watch Post', reveal: 'You helped Athena practice seeing people on the doorbell camera.' }],
       trails: [{ uuid: 'm-1', title: 'Backyard Watcher', stops: ['done', 'current', 'locked', 'locked', 'locked'] }],
       me: { level: 4, role: 'Builder', levelProgress: 80, xp: 20, xpPerLevel: 25, finds: 3, trailKeys: 10, mapPieces: 1, missionsStarted: 2, topSkill: { name: 'Morse code', badge: '📡', level: 'learning' } },
@@ -1657,6 +1682,19 @@ async function route(method: string, path: string, body?: any): Promise<any> {
     entries[at] = shape({ ...entries[at], ...body, ...(body.ongoing ? { ended_on: null } : {}) });
     keep(entries);
     return { entry: entries[at] };
+  }
+  // A grown-up's own Great Taste Quest (12-17): the same short list as the kids' mock, no lock, no hint.
+  if (p.startsWith('/api/v1/dashboard/health/taste')) {
+    const FOODS = [['pizza', 'Pizza', 'meal'], ['strawberries', 'Strawberries', 'fruit'], ['broccoli', 'Broccoli', 'veg'], ['sushi', 'Sushi roll', 'meal']].map(([key, name, group]) => ({ key, name, group }));
+    const saved = JSON.parse(localStorage.getItem('mock_taste_adult') || '{}') as Record<string, { answer: string; rating: number | null }>;
+    const shape = (say: string[] | null) => { const foods = FOODS.map(f => ({ ...f, ...(saved[f.key] || {}) })); const done = foods.filter(f => 'answer' in f).length; return { mission: null, title: 'The Great Taste Quest', locked: false, opensAt: null, live: true, total: FOODS.length, done, finished: done >= FOODS.length, foods, say }; };
+    const m = p.match(/\/foods\/([^/]+)$/);
+    if (m && method === 'POST') {
+      saved[m[1]] = { answer: body.answer, rating: body.answer === 'rated' ? Number(body.rating) : null };
+      localStorage.setItem('mock_taste_adult', JSON.stringify(saved));
+      return { taste: shape(Object.keys(saved).length >= FOODS.length ? ['One hundred foods! You did it, Sam.', "I'll use every one of them when I suggest meals."] : body.rating === 5 ? ['Five stars! I\'m writing that down in my very best handwriting.'] : null) };
+    }
+    return { taste: shape(["I can't taste anything myself, so I need a real expert. That's you, Sam. Ready?"]) };
   }
   if (p === '/api/v1/dashboard/health/kids') {
     if (localStorage.getItem('mock_kid') === 'true') fail(403, 'This feature is for adult accounts');
@@ -3182,7 +3220,7 @@ export const api = {
   cachedGet: <T>(path: string) => request<T>('GET', path),
   text: (path: string) => request<string>('GET', path),
   // A painted-looking placeholder for any other picture.
-  blob: async (_path: string) => _path.includes('/chat-images/') ? (mockChatImages.get(_path.split('/')[4])?.data || Promise.reject(new Error('gone'))) : _path.includes('/provisions/ideas/') || _path.includes('/health/favorites/') ? mockMealImage(_path) : new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024"><defs><radialGradient id="g" cx="70%" cy="25%" r="80%"><stop offset="0" stop-color="#f3c98b"/><stop offset=".25" stop-color="#6b4fc2"/><stop offset=".7" stop-color="#1a1147"/><stop offset="1" stop-color="#07061a"/></radialGradient></defs><rect width="1536" height="1024" fill="url(#g)"/><g fill="#d9ccff" opacity=".7"><circle cx="200" cy="140" r="3"/><circle cx="420" cy="90" r="2"/><circle cx="1300" cy="200" r="3"/><circle cx="900" cy="60" r="2"/></g><g fill="#2a1f66" stroke="#b9a6ff" stroke-opacity=".5"><rect x="250" y="520" width="220" height="380" rx="8"/><rect x="520" y="460" width="260" height="440" rx="8"/><rect x="830" y="560" width="200" height="340" rx="8"/></g><path d="M0 900 Q 768 800 1536 900 L1536 1024 L0 1024Z" fill="#120c33"/></svg>`], { type: 'image/svg+xml' }),
+  blob: async (_path: string) => _path.includes('/chat-images/') ? (mockChatImages.get(_path.split('/')[4])?.data || Promise.reject(new Error('gone'))) : _path.includes('/provisions/ideas/') || _path.includes('/health/favorites/') || _path.includes('/kid/taste/') || _path.includes('/health/taste/') ? mockMealImage(_path) : new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024"><defs><radialGradient id="g" cx="70%" cy="25%" r="80%"><stop offset="0" stop-color="#f3c98b"/><stop offset=".25" stop-color="#6b4fc2"/><stop offset=".7" stop-color="#1a1147"/><stop offset="1" stop-color="#07061a"/></radialGradient></defs><rect width="1536" height="1024" fill="url(#g)"/><g fill="#d9ccff" opacity=".7"><circle cx="200" cy="140" r="3"/><circle cx="420" cy="90" r="2"/><circle cx="1300" cy="200" r="3"/><circle cx="900" cy="60" r="2"/></g><g fill="#2a1f66" stroke="#b9a6ff" stroke-opacity=".5"><rect x="250" y="520" width="220" height="380" rx="8"/><rect x="520" y="460" width="260" height="440" rx="8"/><rect x="830" y="560" width="200" height="340" rx="8"/></g><path d="M0 900 Q 768 800 1536 900 L1536 1024 L0 1024Z" fill="#120c33"/></svg>`], { type: 'image/svg+xml' }),
   post: <T>(path: string, data?: unknown) => request<T>('POST', path, data),
   put: <T>(path: string, data?: unknown) => request<T>('PUT', path, data),
   patch: <T>(path: string, data?: unknown) => request<T>('PATCH', path, data),

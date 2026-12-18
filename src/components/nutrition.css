@@ -200,3 +200,4 @@
 .nut-dislikes .hp-icon { width: 12px; height: 12px; }
 .nut-dislike-add { display: flex; gap: 8px; margin-top: 14px; }
 .nut-dislike-add input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid #2c6a80; border-radius: 8px; background: #04222eaa; color: #dcecf6; font-size: 13px; }
+.nut-taste { display: grid; gap: 8px; margin: 0; } .nut-taste > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; } .nut-taste dt { font-weight: 700; color: #ffb400; } .nut-taste dd { margin: 0; }

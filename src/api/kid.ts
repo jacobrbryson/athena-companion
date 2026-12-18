@@ -14,6 +14,8 @@ export interface KidStep {
   proof: 'none' | 'photo' | 'photo_set' | 'camera_check' | 'kid_confirm' | 'parent_confirm' | 'code' | 'game';
   /** Null until the step has been opened; opening starts its clock. */
   dueAt: string | null;
+  /** Which game finishes a 'game' step (12-17); absent on older servers, which only had I Spy. */
+  game?: 'ispy' | 'taste' | null;
 }
 export interface KidGuardian { name: string; level: number; role: string }
 export interface KidHome {
@@ -286,4 +288,20 @@ export const ispyApi = {
   giveClue: (uuid: string, key: string) => api.post<{ game: IspyGame }>(`${ISPY}/rounds/${uuid}/clue`, { key }),
   askClue: (uuid: string) => api.post<{ game: IspyGame }>(`${ISPY}/rounds/${uuid}/ask-clue`, {}),
   photo: (uuid: string) => api.blob(`${ISPY}/rounds/${uuid}/photo`),
+};
+
+/** The Great Taste Quest (12-17): 100 foods, 1-5 stars, want to try, or never had it. */
+export type TasteAnswer = 'rated' | 'want_to_try' | 'never';
+export interface TasteFood { key: string; name: string; group: string; answer?: TasteAnswer; rating?: number | null }
+export interface TasteState {
+  mission: string; title: string; locked: boolean; opensAt: string | null; live: boolean;
+  total: number; done: number; finished: boolean; foods: TasteFood[];
+  /** What Athena says now: authored lines, picked by the server. Null when she stays quiet. */
+  say: string[] | null;
+}
+const TASTE = `${BASE}/kid/taste`;
+export const tasteApi = {
+  state: () => api.get<{ taste: TasteState | null }>(TASTE),
+  rate: (key: string, answer: TasteAnswer, rating?: number) => api.post<{ taste: TasteState }>(`${TASTE}/foods/${encodeURIComponent(key)}`, { answer, rating }),
+  image: (key: string) => api.blob(`${TASTE}/foods/${encodeURIComponent(key)}/image`),
 };

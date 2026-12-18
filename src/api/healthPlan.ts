@@ -69,6 +69,8 @@ export interface NutritionDay {
   favorites?: NutritionFavorite[];
   /** Foods they've marked as disliked; absent before migration 0139. */
   dislikes?: FoodDislike[];
+  /** A child's Great Taste Quest answers (12-17), for their parent. Absent until they've answered one. */
+  tasteTest?: TasteSummary;
   /** The last 25 distinct foods logged that aren't starred, newest first (uuid = the latest entry's). */
   recent?: NutritionFavorite[];
 }
@@ -160,3 +162,15 @@ export const foodKids = () => api.get<{ kids: FoodKid[] }>('/api/v1/dashboard/he
 /** Whose food the screens below are about: the provider on a child's Nutrition page swaps in theirs. */
 export const HealthPlanApiContext = createContext<HealthPlanApi>(healthPlanApi);
 export const useHealthPlanApi = () => useContext(HealthPlanApiContext);
+
+export interface TasteSummary {
+  done: number; total: number; loves: string[]; dislikes: string[]; wantToTry: string[]; never: string[];
+  ratings: { key: string; name: string; rating: number | null; answer: 'rated' | 'want_to_try' | 'never' }[];
+}
+
+/** A grown-up's own Great Taste Quest (12-17): the kids' game on their own profile, no mission or badge. */
+export const ownTasteApi = {
+  state: () => api.get<{ taste: import('./kid').TasteState | null }>('/api/v1/dashboard/health/taste'),
+  rate: (key: string, answer: import('./kid').TasteAnswer, rating?: number) => api.post<{ taste: import('./kid').TasteState }>(`/api/v1/dashboard/health/taste/foods/${encodeURIComponent(key)}`, { answer, rating }),
+  image: (key: string) => api.blob(`/api/v1/dashboard/health/taste/foods/${encodeURIComponent(key)}/image`),
+};

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { healthPlanApi, localDay, type FoodDislike, type NutritionDay, type NutritionEntry, type NutritionFavorite } from '../api/healthPlan';
 import { photoBody } from './HealthPage';
-import { kidSound } from '../api/kid';
+import { kidSound, tasteApi } from '../api/kid';
 
 /**
  * A kid's own food log, the Food tab of their Base (owner, 2026-12-17). The
@@ -23,9 +23,12 @@ function when(e: NutritionEntry) {
 }
 const yesterdayOf = (today: string) => new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
-export function KidFood() {
+export function KidFood({ onTaste }: { onTaste?: () => void } = {}) {
   const today = localDay();
   const [day, setDay] = useState(today);
+  // The Great Taste Quest (12-17): a way back in after its step is done, to change answers.
+  const [taste, setTaste] = useState<{ done: number; total: number; locked: boolean } | null>(null);
+  useEffect(() => { if (onTaste) tasteApi.state().then(r => setTaste(r.taste && { done: r.taste.done, total: r.taste.total, locked: r.taste.locked })).catch(() => null); }, [onTaste]);
   const [food, setFood] = useState<NutritionDay | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -148,6 +151,9 @@ export function KidFood() {
           </form>
         </section>
       </div>
+      {taste && onTaste && (
+        <button type="button" className="kid-btn kid-food-taste" onClick={onTaste}>🍓 The Great Taste Quest <small>{taste.locked ? 'Opens soon!' : `${taste.done} / ${taste.total} foods`}</small></button>
+      )}
       <p className="kid-note kid-food-fine">Your grown-up can see your food log too.</p>
     </div>
   );

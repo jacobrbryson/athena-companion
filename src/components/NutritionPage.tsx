@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { HealthPlanApiContext, foodKids, healthPlanApiFor, useHealthPlanApi, localDay, type FoodDislike, type FoodKid, type EntryDraft, type NutritionDay, type NutritionEntry, type NutritionFavorite, type NutritionHistory, type NutritionTargets } from '../api/healthPlan';
+import { HealthPlanApiContext, foodKids, healthPlanApiFor, useHealthPlanApi, localDay, type FoodDislike, type TasteSummary, ownTasteApi, type FoodKid, type EntryDraft, type NutritionDay, type NutritionEntry, type NutritionFavorite, type NutritionHistory, type NutritionTargets } from '../api/healthPlan';
 import { FOOD_BLANK, FoodFields, Icon, MACROS, Modal, Ring, SodiumFiber, TargetsForm, TodayFoodLog, draftOf, foodOfDraft, kcalOf, nutrientsOf, recentEntry, type FoodDraft } from './HealthPage';
 import { GroceryList, useGroceryList, useProvisions } from './GroceryList';
 import { PageHeader } from './PageHeader';
+import { TasteQuest } from './TasteQuest';
 import { SectionTabs } from './PageTabs';
 import { axisOf, fullDays, insightsOf, nutrientAverage, onTarget, scoreOf, takeLines, type Day, type MacroKey, type Score } from './nutritionMath';
 import './health.css';
@@ -247,6 +248,7 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string; undo?: () => void } | null>(null);
   const [find, setFind] = useState('');
+  const [tasting, setTasting] = useState(false);
   const asked = useRef(0);
 
   const load = useCallback(() => {
@@ -389,6 +391,7 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
           <button type="button" className="nut-act-star" disabled={busy} aria-label={`Add ${f.label} to favorites`} title="Add to favorites" onClick={() => void run(() => healthPlanApi.saveFavorite(favoriteBody(f)), `Added ${f.label} to favorites.`, 'Couldn’t add that favorite.')}><Icon name="star" /></button></span>
       </li>)}</ul> : <p className="hp-empty">Foods you log that aren’t favorites show up here.</p>}
     </Panel>
+    {(food?.tasteTest || !kid) && <TastePanel taste={food?.tasteTest} whose={kid ? kid.first_name : null} onPlay={kid ? undefined : () => setTasting(true)} />}
     <Dislikes list={food?.dislikes} busy={busy} whose={whose}
       onAdd={label => run(() => healthPlanApi.addDislike(label), `Added ${label} to disliked foods.`, 'Couldn’t add that.')}
       onRemove={d => void run(() => healthPlanApi.removeDislike(d.uuid), `Took ${d.label} off disliked foods.`, 'Couldn’t remove that.')} />
@@ -440,6 +443,7 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
 
   const ranged = tab !== 'log' && tab !== 'favorites';
   return <HealthPlanApiContext.Provider value={healthPlanApi}><div className="hp cp fp nut">
+    {tasting && !kid && <TasteQuest api={ownTasteApi} onClose={() => { setTasting(false); load(); }} />}
     <PageHeader eyebrow="HEALTH & PERFORMANCE" title={kid ? `${kid.first_name}’s Nutrition` : 'Nutrition'} blurb={kid ? `${kid.first_name}’s food, targets, favorites and dislikes. ${kid.first_name} can log from their own Base too.` : 'Food, goals, and healthy habits.'}
       controls={<div className="nut-controls"><button type="button" className="hp-link" onClick={onHealth}><Icon name="chevronLeft" /> Health</button>
         {kids.length > 0 && <div className="hp-tabs nut-whose" role="group" aria-label="Whose food">
@@ -463,6 +467,25 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
 }
 
 /** Disliked foods (2026-12-17): names only. Meal ideas steer around them and food search marks them. */
+/**
+ * The Great Taste Quest (12-17). A child's answers, their try list first, on
+ * their parent's view; on your own page, the same plus a button to play it
+ * yourself (no mission, no badge).
+ */
+function TastePanel({ taste, whose, onPlay }: { taste?: TasteSummary; whose: string | null; onPlay?: () => void }) {
+  if (!taste) return <Panel icon="star" tone="nut-cyan" title="The Great Taste Quest">
+    <p className="hp-empty">Rate 100 foods with pictures, 1 to 5 stars or “want to try”. 4–5 stars count as loves in meal ideas and a 1 goes on your disliked foods. The kids play it as a mission; yours is just for you.</p>
+    {onPlay && <button type="button" className="nut-add" onClick={onPlay}><Icon name="star" /> Play the Taste Quest</button>}
+  </Panel>;
+  const stars = (n: number) => taste.ratings.filter(r => r.rating === n).map(r => r.name);
+  const rows: [string, string[]][] = [['Wants to try', taste.wantToTry], ['★★★★★', stars(5)], ['★★★★', stars(4)], ['★★★', stars(3)], ['★★', stars(2)], ['★', stars(1)], ['Never had', taste.never]];
+  return <Panel icon="star" tone="nut-cyan" title={<>{whose ? `${whose}’s ` : ''}Taste Quest <em className="nut-count">{taste.done} / {taste.total}</em></>}>
+    <dl className="nut-taste">{rows.filter(([, list]) => list.length).map(([label, list]) => <div key={label}><dt>{label}</dt><dd>{list.join(', ')}</dd></div>)}</dl>
+    <p className="hp-empty">4–5 stars count as loves in meal ideas; a 1 is on {whose ? 'their' : 'your'} disliked foods.</p>
+    {onPlay && <button type="button" className="nut-add" onClick={onPlay}><Icon name="star" /> {taste.done >= taste.total ? 'Change my answers' : 'Keep going'}</button>}
+  </Panel>;
+}
+
 function Dislikes({ list, busy, whose, onAdd, onRemove }: { list: FoodDislike[] | undefined; busy: boolean; whose: string; onAdd: (label: string) => Promise<void>; onRemove: (d: FoodDislike) => void }) {
   const [text, setText] = useState('');
   const add = async (e: FormEvent) => {

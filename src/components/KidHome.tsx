@@ -6,7 +6,7 @@ import { GUARDIANS_HEADER } from './GuardiansOverview';
 import { kidApi, kidSound, photoForProof, type KidBadge, type KidGuardian, type KidHome as KidHomeData, type KidRecord, type KidSafety, type KidStep, type KidUpcoming, type StopState } from '../api/kid';
 import './kid.css';
 import { KidCamera } from './KidCamera';
-import { KidFood } from '../lazyPages';
+import { KidFood, TasteQuest } from '../lazyPages';
 
 /**
  * A kid's Companion (owner, 11-23): the Guardians theme made playful, for old
@@ -159,7 +159,7 @@ function LevelBadge({ level }: { level: number }) {
 }
 
 /** The big "what do I do now" card. Hidden behind a calm state when nothing is asked. */
-function YourMove({ data, onAct, onAthena, onIspy, onMissions }: { data: KidHomeData; onAct: (fn: () => Promise<unknown>, cheer?: boolean) => Promise<void>; onAthena: () => void; onIspy?: () => void; onMissions: () => void }) {
+function YourMove({ data, onAct, onAthena, onIspy, onTaste, onMissions }: { data: KidHomeData; onAct: (fn: () => Promise<unknown>, cheer?: boolean) => Promise<void>; onAthena: () => void; onIspy?: () => void; onTaste?: () => void; onMissions: () => void }) {
   const step: KidStep | undefined = data.steps[0];
   const ready = data.ready[0];
   const [code, setCode] = useState('');
@@ -243,7 +243,8 @@ function YourMove({ data, onAct, onAthena, onIspy, onMissions }: { data: KidHome
         )}
         {step.proof === 'parent_confirm' && opened && <p className="kid-note">When it's done, ask your grown-up to check it.</p>}
         {step.proof === 'camera_check' && opened && <p className="kid-note">Athena checks this one herself on the camera. Do your part and she'll know!</p>}
-        {step.proof === 'game' && opened && onIspy && <button type="button" className="kid-btn kid-btn-primary" onClick={onIspy}>🔎 Play I Spy</button>}
+        {step.proof === 'game' && opened && step.game === 'taste' && onTaste && <button type="button" className="kid-btn kid-btn-primary" onClick={onTaste}>🍓 Play the Taste Quest</button>}
+        {step.proof === 'game' && opened && step.game !== 'taste' && onIspy && <button type="button" className="kid-btn kid-btn-primary" onClick={onIspy}>🔎 Play I Spy</button>}
       </div>
       {note && <p className="kid-note kid-note-warn">{note}</p>}
     </Card>
@@ -597,6 +598,7 @@ export function KidHome({ tab, data, error, picture, onTab, onAthena, onSignOut,
   const [sound, setSound] = useState(kidSound.on());
   const [openSquad, setOpenSquad] = useState<string | null>(null);
   const [ispyOpen, setIspyOpen] = useState(false);
+  const [tasteOpen, setTasteOpen] = useState(false);
   const [games, setGames] = useState(false);
   const others = [...(data?.others || [])].sort((a, b) => a.name.localeCompare(b.name));
   const squads = data?.squads?.length ? data.squads : others.length ? [{ name: 'Other', members: others }] : [];
@@ -638,6 +640,7 @@ export function KidHome({ tab, data, error, picture, onTab, onAthena, onSignOut,
       {cheer > 0 && <div key={cheer} className="kid-cheer" aria-live="polite"><span>🎉 Nice work, Guardian!</span>{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ ['--i' as string]: i }} />)}</div>}
       {error && <p className="kid-note kid-note-warn">{error}</p>}
       {ispyOpen && <IspyGame onClose={() => setIspyOpen(false)} />}
+      {tasteOpen && <TasteQuest onClose={() => { setTasteOpen(false); void act(() => kidApi.home()).catch(() => null); }} />}
 
       {!data.guardian && (
         <section className="kid-card kid-welcome"><h2>Welcome to Base!</h2><p>You're not on a Guardians team yet. Ask your grown-up to add you, then your missions show up here.</p></section>
@@ -645,7 +648,7 @@ export function KidHome({ tab, data, error, picture, onTab, onAthena, onSignOut,
 
       {tab === 'base' && data.guardian && (
         <div className={`kid-grid${data.steps.length ? ' kid-grid-active' : ''}`}>
-          <YourMove data={data} onAct={onAct} onAthena={onAthena} onIspy={() => setIspyOpen(true)} onMissions={() => onTab('missions')} />
+          <YourMove data={data} onAct={onAct} onAthena={onAthena} onIspy={() => setIspyOpen(true)} onTaste={() => setTasteOpen(true)} onMissions={() => onTab('missions')} />
           <div className="kid-col">
             {next ? <NextMissionCard next={next} more={(data.upcoming?.length || 1) - 1 + (data.mysteries || 0)} onOpen={() => onTab('missions')} /> : <MissionCard data={data} onOpen={() => onTab('missions')} />}
             <TaughtAthena data={data} />
@@ -756,7 +759,7 @@ export function KidHome({ tab, data, error, picture, onTab, onAthena, onSignOut,
       {tab === 'athenaCard' && data.guardian && <AthenaPage data={data} onBack={() => onTab('team')} onMissions={() => onTab('missions')} onIspy={() => setIspyOpen(true)} />}
 
       {/* Their own food log (2026-12-17); works with or without a Guardians team. */}
-      {tab === 'food' && <KidFood />}
+      {tab === 'food' && <KidFood onTaste={() => setTasteOpen(true)} />}
 
       {tab === 'me' && (
         <div className="kid-stack">
