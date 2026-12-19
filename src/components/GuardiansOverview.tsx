@@ -44,8 +44,8 @@ export const SKILL_STYLE: Record<string, { color: string; glyph: string; focus: 
 
 /** One crest per Guardian and no animal twice. A new Guardian gets a plain shield until they're given one here. */
 const CRESTS: Record<string, [string, string]> = {
-  Skylar: ['🦊', '#a56cf0'], Thomas: ['🐻', '#3aa6ff'], Aaron: ['🦅', '#33e0a1'], Addy: ['🦉', '#f6c33a'], Penny: ['🐢', '#2fd8e0'],
-  Livia: ['opossum', '#ff7eb6'], Emery: ['🦌', '#ff8a3a'], Erika: ['🐺', '#8fa8ff'], Josh: ['🦁', '#e0a33a'], Lena: ['🐼', '#c9d6e4'], Libby: ['🦋', '#5fb0ff'],
+  Skylar: ['🦊', '#a56cf0'], Thomas: ['🐻', '#3aa6ff'], Aaron: ['🦅', '#33e0a1'], Addy: ['🦋', '#5fb0ff'], Penny: ['🐢', '#2fd8e0'],
+  Livia: ['opossum', '#ff7eb6'], Emery: ['🦌', '#ff8a3a'], Erika: ['🐺', '#8fa8ff'], Josh: ['🦁', '#e0a33a'], Lena: ['🐼', '#c9d6e4'], Libby: ['🦉', '#f6c33a'],
   Lucy: ['🐬', '#3ad0c0'], Maisie: ['🦄', '#e07ae0'], Zeke: ['🦈', '#7f9cb8'], Jenny: ['🦢', '#f2e6c9'], Ross: ['🐘', '#a9b4c2'],
 };
 export function crestFor(name: string): [string, string] {
