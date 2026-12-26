@@ -1,0 +1,110 @@
+/* Blood pressure and Labs (BloodPressure.tsx, Labs.tsx, LabSheet.tsx,
+   HealthTrendChart.tsx), on the Health page's panels. */
+.hr-card .sym-quick, .hr-after { margin-top: 14px; }
+.hr-head p { display: flex; align-items: baseline; gap: 8px; }
+.hr-head strong { font-size: 30px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.hr-head p small { color: var(--hp-sub); font-size: 13px; }
+.hr-head > span { display: block; margin-top: 5px; color: #d5e5f5; font-size: 13px; }
+.hr-head > small { display: block; margin-top: 3px; color: var(--hp-sub); font-size: 12px; }
+.hr-line { color: var(--hp-sub); font-size: 13px; }
+
+.hr-chart { position: relative; min-width: 0; touch-action: pan-y; }
+.hr-chart svg { display: block; }
+.hr-chart text { fill: #a7bdd2; font-size: 11px; font-variant-numeric: tabular-nums; }
+.hr-grid { stroke: #1d3443; }
+.hr-cross { stroke: #7d93aa; stroke-dasharray: 3 3; }
+.hr-band { fill: #33e0a1; opacity: .1; }
+.hr-tip { position: absolute; top: 12px; display: grid; gap: 2px; padding: 7px 10px; border: 1px solid #2c5f8d; border-radius: 8px; background: #071628; color: #e8f3ff; font-size: 12px; pointer-events: none; white-space: nowrap; }
+.hr-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 8px; color: var(--hp-sub); font-size: 12px; }
+.hr-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.hr-legend i { width: 10px; height: 10px; border-radius: 50%; }
+.hr-legend .hr-band-key { border-radius: 3px; background: #33e0a133; }
+.hr-legend .hr-open-key { border: 2px solid #3987e5; }
+.hr-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.hr-compare strong { display: block; margin: 3px 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hr-compare small { color: var(--hp-sub); font-size: 12px; }
+.sym-row .hr-pair { flex: none; min-width: 66px; font-size: 16px; font-variant-numeric: tabular-nums; }
+
+.hr-reading { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0; border: 0; min-width: 0; }
+.hr-reading legend { display: flex; justify-content: space-between; width: 100%; margin-bottom: 5px; color: #dcecf6; font-size: 12px; }
+.hr-reading legend .hp-link { font-size: 12px; }
+.hr-reading input { font-size: 18px; }
+.hr-reading label { align-content: end; }
+.hr-more summary { color: #4fb5ff; font-size: 13px; cursor: pointer; }
+.hr-more label { margin-top: 10px; }
+.hr-warning { display: flex; gap: 12px; margin: 16px 0; padding: 14px; border: 1px solid #c03554; border-radius: 10px; background: #3d1720; color: #ffe3e6; font-size: 15px; line-height: 1.55; }
+
+.lab-place { display: inline-flex; align-items: center; gap: 4px; color: var(--hp-sub); font-size: 12px; white-space: nowrap; }
+.lab-place .hp-icon { width: 13px; height: 13px; }
+.lab-place-high, .lab-place-low { color: #ffc27a; }
+.lab-brief { display: grid; margin-top: 6px; }
+.lab-brief li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0; }
+.lab-brief li + li, .lab-list li + li, .lab-points li + li { border-top: 1px solid #1d3550; }
+.lab-brief strong { font-size: 14px; font-weight: 500; }
+.lab-brief b, .lab-points b { font-weight: 600; font-variant-numeric: tabular-nums; }
+:is(.lab-brief, .lab-points) b small { color: var(--hp-sub); font-weight: 400; }
+.lab-brief .lab-place { grid-column: 1 / -1; }
+
+.lab-sum { margin-top: 3px; font-size: 16px; font-weight: 600; }
+/* Two columns packed by height, so a short group leaves no hole beside a long one. */
+.lab-groups { columns: 2 330px; column-gap: 16px; margin-top: 16px; }
+.lab-groups > section { break-inside: avoid; margin-bottom: 16px; }
+.lab-groups .hp-panel > header { margin-bottom: 4px; }
+.lab-list button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 14px; width: 100%; padding: 8px 0; color: inherit; text-align: left; }
+.lab-list button:hover strong { color: #7fd8ff; }
+.lab-list strong { font-size: 14px; font-weight: 500; }
+.lab-list b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.lab-list small { color: var(--hp-sub); font-size: 12px; font-weight: 400; text-align: right; }
+.lab-list-wide { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); column-gap: 40px; margin-top: 6px; }
+.lab-list-wide li + li { border-top: 0; }
+.hr-compares:empty { display: none; }
+.hr-compares > :only-child { grid-column: 1 / -1; }
+.lab-detail { padding-top: 14px; }
+.lab-detail .hr-legend { margin-top: 8px; }
+.lab-points li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: baseline; gap: 4px 14px; padding: 9px 0; font-size: 13px; }
+.lab-points + .hp-link { margin: 6px 0 10px; }
+.lab-points small { color: var(--hp-sub); font-size: 12px; }
+
+/* The check sheet: photos beside the rows, above them on a phone. */
+.health-modal-card.hp-modal-wide:has(.lab-with-photos) { max-width: 1180px; }
+.lab-sheet { padding-top: 14px; color-scheme: dark; }
+.lab-sheet .hp-form { margin-top: 0; align-content: start; }
+.lab-start { display: grid; justify-items: start; gap: 14px; color: #d5e5f5; font-size: 14px; line-height: 1.55; }
+.lab-start small { color: #8fadbe; font-size: 12px; }
+.lab-start .dashboard-chat-cta { margin: 0; }
+.lab-with-photos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 20px; }
+.lab-photos { display: grid; align-content: start; gap: 12px; max-height: calc(100dvh - 130px); overflow-y: auto; position: sticky; top: 10px; }
+.lab-photos img { width: 100%; border-radius: 8px; }
+.lab-photos figcaption { margin-top: 4px; color: #8fadbe; font-size: 12px; }
+.lab-photos figcaption.hp-error { color: #ffb1a0; }
+.lab-stranger { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 11px 13px; border: 1px solid #a8752a; border-radius: 9px; background: #2f2110; font-size: 13px; }
+.lab-stranger p { width: 100%; }
+.lab-how { color: #d5e5f5; font-size: 13px; }
+.lab-heads { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-bottom: -8px; padding: 0 45px 0 45px; color: #8fadbe; font-size: 12px; }
+.lab-heads:not(:has(+ .lab-rows .sym-remove)) { padding-right: 9px; }
+.lab-rows > li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 6px 8px; border: 1px solid transparent; border-radius: 9px; }
+.lab-rows > li.lab-check { margin-bottom: 6px; border-color: #a8752a; background: #2f211066; }
+.lab-rows > li.lab-out .lab-fields { opacity: .45; }
+.lab-form .lab-rows input[type="checkbox"] { width: 17px; height: 17px; padding: 0; accent-color: #3987e5; }
+.lab-fields { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 6px; min-width: 0; }
+.hp-form .lab-fields :is(input, select) { width: 100%; padding: 7px 8px; }
+.hp-form .lab-fields .lab-flagged { border-color: #ffc27a; }
+.lab-no-unit { padding-left: 9px; color: #8fadbe; font-size: 12px; }
+.lab-why { grid-column: 2 / -1; color: #ffd8a6; font-size: 12px; line-height: 1.5; }
+.lab-out .lab-why { color: #8fadbe; }
+.hp-form .lab-why label { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; color: #e8f3ff; font-size: 13px; }
+.lab-open { margin-right: auto; color: #ffd8a6; font-size: 13px; }
+
+@media (max-width: 820px) {
+  .lab-with-photos { grid-template-columns: minmax(0, 1fr); }
+  .lab-photos { position: static; max-height: 38dvh; }
+  .hp-form.lab-form input, .hp-form.lab-form select { font-size: 16px; }
+}
+@media (max-width: 560px) {
+  .lab-heads { display: none; }
+  .lab-fields { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  .lab-rows > li + li { border-top-color: #1d3550; }
+  .lab-points li { grid-template-columns: minmax(0, 1fr) auto; }
+}
+/* With Symptoms, among the things they log by hand. */
+@media (max-width: 1100px) { .hp-grid-bottom .hr-card { order: 1; } }

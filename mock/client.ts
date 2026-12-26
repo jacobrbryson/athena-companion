@@ -8,6 +8,7 @@
  */
 
 import type { SymptomEntry } from '../src/api/symptoms';
+import { mockHealthRecords } from './healthRecords';
 import { mockTrading } from './trading';
 import { mockModelLab, mockOutage } from './modelLab';
 import type { NewsSource } from '../src/api/dashboard';
@@ -1658,6 +1659,7 @@ async function route(method: string, path: string, body?: any): Promise<any> {
         sentence: `You logged about 2,180 calories a day while your weight fell about 0.5 lb a week, so about 2,450 would hold it (30 days, 26 weigh-ins). After your lightest days (under about 1,900 calories), ${onFitbit ? 'overnight HRV averaged 41 ms, 5 ms' : 'recovery averaged 58%, 8 points'} lower than after your other days (10 vs. 21 nights). Only as good as the log, and a pattern rather than proof of cause.` },
     ] };
   }
+  if (p.startsWith('/api/v1/dashboard/health/blood-pressure') || p.startsWith('/api/v1/dashboard/health/labs')) return mockHealthRecords(p, method, body, planDay(new Date()), fail);
   if (p.startsWith('/api/v1/dashboard/health/symptoms')) {
     const entries = mockSymptoms();
     const uuid = decodeURIComponent(p.split('/')[6] || '');

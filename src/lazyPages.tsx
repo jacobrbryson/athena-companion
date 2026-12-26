@@ -39,6 +39,8 @@ export const Workplaces = split(() => import('./components/Workplaces').then((m)
 export const WorkoutsPanel = split(() => import('./components/Workouts').then((m) => m.WorkoutsPanel));
 export const NutritionPage = split(() => import('./components/NutritionPage').then((m) => m.NutritionPage));
 export const SymptomsPage = split(() => import('./components/SymptomsPage').then((m) => m.SymptomsPage));
+export const BloodPressurePage = split(() => import('./components/BloodPressure').then((m) => m.BloodPressurePage));
+export const LabsPage = split(() => import('./components/Labs').then((m) => m.LabsPage));
 export const FamilyFinance = split(() => import('./components/FamilyFinance').then((m) => m.FamilyFinance));
 export const FamilyProvisions = split(() => import('./components/FamilyProvisions').then((m) => m.FamilyProvisions));
 export const FamilyTrading = split(() => import('./components/FamilyTrading').then((m) => m.FamilyTrading));
