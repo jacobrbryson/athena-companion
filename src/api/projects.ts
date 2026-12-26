@@ -117,6 +117,8 @@ export interface Project {
   /** Set when they moved it to the front of the line; pinned projects rank above everything, newest first. */
   pinnedAt: string | null;
   budget: { working: number | null; ceiling: number | null; note: string | null };
+  /** Their own completion figure, 0–100, shown over the step count; null counts the steps. Older servers send none. */
+  percentComplete?: number | null;
   items: ProjectItem[];
   status: ProjectState; effectiveStatus: ProjectState; waitingOn: string | null; priority: number;
   startsOn: string | null; endsOn: string | null; hardDeadline: string | null;
@@ -143,6 +145,11 @@ export interface Project {
   execution?: ExecutionState | null;
   completion?: Completion;
   closeout?: Closeout | null;
+}
+/** How far along a project is: the figure they set, else its ticked steps. Null with neither. */
+export function percentOf(p: Project, counted = p.progress.steps): number | null {
+  if (p.percentComplete != null) return p.percentComplete;
+  return counted.total ? Math.round((counted.done / counted.total) * 100) : null;
 }
 export type Relation = 'contributes_to' | 'depends_on';
 export interface ProjectLink { from: string; to: string; relation: Relation; note: string | null }

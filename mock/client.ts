@@ -17,6 +17,7 @@ import { mockProjectsRoute, mockVehicles, mockApplyBill } from './projects';
 import { mockCollectionsRoute } from './collections';
 import { mockWorkItems } from './workItems';
 import { mockProvisions, mockMealImage, mockGroceryAdd, mockGroceryBought } from './provisions';
+import { mockHouseWatch, mockHouseApprove } from './houseWatch';
 import { mockReviewRuns, mockWorkspaceReviews } from './workspaceReviews';
 import { ISPY_CLUES } from '../src/api/ispyDemo';
 
@@ -1073,6 +1074,7 @@ function mockWorkouts() {
       date: start.toISOString().slice(0, 10), start: start.toISOString(), timezone_offset: '-04:00', minutes, sport,
       strain: +(lift ? 9 + (i % 5) : 8 + (i % 8)).toFixed(1), average_heart_rate: lift ? 112 + (i % 9) : 128 + (i % 20),
       max_heart_rate: lift ? 148 + (i % 7) : 160 + (i % 18), kilojoules: minutes * (lift ? 17 : 22), percent_recorded: 1, distance_meter: null,
+      cardio_minutes: lift ? 0 : Math.round(minutes * z[2]) + Math.round(minutes * z[3]) + 2 * (Math.round(minutes * z[4]) + Math.round(minutes * z[5])),
       minutes_in_zone: Object.fromEntries(['zone_zero', 'zone_one', 'zone_two', 'zone_three', 'zone_four', 'zone_five'].map((k, j) => [k, Math.round(minutes * z[j])])),
     });
   }
@@ -2908,6 +2910,9 @@ Sam` };
     mockChoreDone[id] = actionId === 'complete_chore';
     return { success: true, action: { uuid: `direct-${Date.now()}`, action_id: actionId, status: 'done', approval: 'human' } };
   }
+  // The security stance, the check-in and heads-up alerts.
+  const house = mockHouseWatch(method, p, body as Record<string, unknown> | undefined, a => proposals.push(a as unknown as (typeof proposals)[number]));
+  if (house !== undefined) return house;
   if (p === '/api/v1/actions' && method === 'GET') {
     return { catalog: ACTION_CATALOG, available: availableActions(), authorities, pending: proposals.filter((a) => a.status === 'pending') };
   }
@@ -2919,6 +2924,7 @@ Sam` };
     if (!action || action.status !== 'pending') fail(409, 'That request is already decided', 'not_pending');
     await wait(700);
     Object.assign(action!, { status: 'done', approval: 'human', result_ref: 'mock-evt-1', executed_at: new Date().toISOString() });
+    mockHouseApprove(action!);
     if (action!.action_id === 'record_vehicle_bill') mockApplyBill(action!.params as Record<string, unknown>);
     // The real execute() also marks the triaged email(s) 'actioned'; mirrored
     // here so a filed email leaves the Mail list the same way.

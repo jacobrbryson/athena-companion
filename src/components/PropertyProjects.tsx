@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { STATE_LABEL, PRIORITY_LABEL, type Project, type ProjectEntry } from '../api/projects';
+import { STATE_LABEL, PRIORITY_LABEL, percentOf, type Project, type ProjectEntry } from '../api/projects';
 import { ProjectList, StateChip, costLine, type ProjectsState } from './Projects';
 import { Picture } from './ProjectJournal';
 import { DrawerButton } from './ActionControls';
@@ -13,6 +13,7 @@ const dayLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString
 const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
 const category = (p: Project) => p.kind || 'Uncategorized';
 const colors = ['#32b8f4', '#66d9cd', '#a58af6', '#e9b967', '#739bcb', '#df8ea8'];
+const progressText = (p: Project) => { const x = progress(p); return p.percentComplete != null ? `${p.percentComplete}% complete` : `${x.done}/${x.total} steps or parts`; };
 const progress = (p: Project) => p.progress.contributors.total ? p.progress.contributors : p.progress.steps;
 const needsAttention =(p: Project, today: string) => !closed(p) && (p.priority >= 4 || p.effectiveStatus === 'blocked' || !!p.execution?.dueFollowUps.length || !!(target(p) && target(p)! < today));
 
@@ -29,14 +30,14 @@ function Panel({ title, icon, count, action, children, className = '' }: { title
 
 function ProjectCard({ project: p, onOpen }: { project: Project; onOpen: (uuid: string) => void }) {
   const done = progress(p);
-  const pct = done.total ? Math.round(done.done / done.total * 100) : null;
+  const pct = percentOf(p, done);
   const entry: ProjectEntry | null = p.media?.cover ? { uuid: p.media.cover, type: 'photo', phase: null, body: `${p.title} cover photo`, media: 'server', deviceRef: null, involvesChildren: p.involvesChildren, source: p.source, takenAt: null, createdAt: p.updatedAt } : null;
   return <button type="button" className={`pp-card pp-card-${p.effectiveStatus}`} onClick={() => onOpen(p.uuid)}>
     <span className="pp-cover">{entry ? <Picture project={p} entry={entry} /> : <span className="pp-cover-placeholder"><Icon name={p.indoor === true ? 'home' : p.indoor === false ? 'sun' : 'folder'} /><small>{p.indoor === true ? 'Indoor' : p.indoor === false ? 'Outdoor' : 'Project'}</small></span>}</span>
     <span className="pp-card-content"><span className="pp-card-top"><StateChip state={p.effectiveStatus} /><span className={p.priority >= 4 ? 'pp-priority pp-danger' : 'pp-priority'}>{PRIORITY_LABEL[p.priority]}</span></span>
       <strong>{p.title}</strong><span className="pp-description">{p.goal || p.waitingOn || 'Open project for details'}</span>
       <span className="pp-tags"><Icon name="folder" />{category(p)}{p.indoor !== null && <span>· {p.indoor ? 'Indoor' : 'Outdoor'}</span>}</span>
-      <span className="pp-card-bottom"><span className="pp-progress"><span className="pp-track"><i style={{ width: `${pct ?? 0}%` }} /></span><small>{pct === null ? 'No steps yet' : `${pct}% · ${done.done}/${done.total}`}</small></span><small>{target(p) ? `Due ${dayLabel(target(p)!)}` : 'No date set'}</small></span>
+      <span className="pp-card-bottom"><span className="pp-progress"><span className="pp-track"><i style={{ width: `${pct ?? 0}%` }} /></span><small>{pct === null ? 'No steps yet' : p.percentComplete != null ? `${pct}% complete` : `${pct}% · ${done.done}/${done.total}`}</small></span><small>{target(p) ? `Due ${dayLabel(target(p)!)}` : 'No date set'}</small></span>
     </span>
   </button>;
 }
@@ -102,7 +103,7 @@ export function PropertyProjects({ state, onOpen, onNew, onMap, onSeason, initia
     {state.loading && <p className="pp-message" role="status">Loading property projects…</p>}
     <div className="pp-summary">
       <div className="pp-summary-card"><Stat icon="Projects" label="Total Projects" value={state.loading ? '—' : projects.length} /><div className="pp-stacked" aria-hidden="true">{segments.map((n, i) => n > 0 && <i key={i} style={{ flex: n, background: colors[i] }} />)}</div><div className="pp-legend">{['Active', 'Planned', 'On hold', 'Complete', 'Dropped'].map((label, i) => segments[i] > 0 && <span key={label}><i style={{ background: colors[i] }} />{segments[i]} {label}</span>)}</div></div>
-      <div className="pp-summary-card"><Stat icon="Calendar" label="Active Projects" value={state.loading ? '—' : active.length} note="Currently in progress" /><div className="pp-mini-bars" aria-label="Completed steps in active projects">{active.slice(0, 12).map(p => { const x = progress(p); return <span key={p.uuid} title={`${p.title}: ${x.done}/${x.total} steps or parts`}><i style={{ height: `${x.total ? x.done / x.total * 100 : 0}%` }} /></span>; })}</div></div>
+      <div className="pp-summary-card"><Stat icon="Calendar" label="Active Projects" value={state.loading ? '—' : active.length} note="Currently in progress" /><div className="pp-mini-bars" aria-label="Progress of active projects">{active.slice(0, 12).map(p => <span key={p.uuid} title={`${p.title}: ${progressText(p)}`}><i style={{ height: `${percentOf(p, progress(p)) ?? 0}%` }} /></span>)}</div></div>
       <div className="pp-summary-card pp-budget"><Stat icon="Home" label="Working Budgets" value={state.loading || !budgets.length ? '—' : money(budget)} note={`${budgets.length} of ${open.length} open projects have a budget`} /><small>Saved budgets · actual spending isn't tracked</small></div>
       <div className="pp-summary-card pp-attention"><Stat icon="Issues" label="Need Attention" value={state.loading ? '—' : attention.length} tone={attention.length ? 'alert' : 'good'} onClick={() => setStatus('attention')} /><ul>{attention.slice(0, 3).map(p => <li key={p.uuid}><button type="button" onClick={() => onOpen(p.uuid)}><i />{p.title}</button></li>)}</ul>{!attention.length && <small>No urgent or blocked projects</small>}</div>
       <div className="pp-summary-card pp-season"><Stat icon="Weather" label="Seasonal Focus" value={season} /><ul>{seasonal.slice(0, 3).map(p => <li key={p.uuid}><button type="button" onClick={() => onOpen(p.uuid)}>◦ {p.title}</button></li>)}</ul>{!seasonal.length && <small>No projects scheduled for this month</small>}<button type="button" className="pp-link" onClick={onSeason}>View season →</button></div>
@@ -128,7 +129,7 @@ export function PropertyProjects({ state, onOpen, onNew, onMap, onSeason, initia
       <Panel title="Upcoming Deadlines" icon="calendar" action={deadlines.length > 5 ? viewAll('deadlines') : undefined}><ul className="pp-deadlines">{(expanded.includes('deadlines') ? deadlines : deadlines.slice(0, 5)).map(p => <li key={p.uuid}><button type="button" onClick={() => onOpen(p.uuid)}><i className={needsAttention(p, today) ? 'pp-dot-alert' : ''} /><span>{p.title}</span><time className={target(p)! < today ? 'pp-danger' : ''}>{dayLabel(target(p)!)}</time></button></li>)}</ul>{!deadlines.length && <p className="pp-muted">No project deadlines set.</p>}</Panel>
       <Panel title="Projects by Category" icon="folder"><div className="pp-category"><div className="pp-donut" role="img" aria-label={`${projects.length} projects by category`} style={{ background: gradient ? `conic-gradient(${gradient})` : '#163245' }}><span><strong>{projects.length}</strong>Total</span></div><ul>{counts.map((c, i) => <li key={c.name}><button type="button" onClick={() => setKind(c.name)}><i style={{ background: colors[i % colors.length] }} /><span>{c.name}</span><strong>{c.count}</strong></button></li>)}</ul></div></Panel>
       <Panel title={`This Season (${season})`} icon="sun" action={<button type="button" className="pp-link" onClick={onSeason}>View all →</button>}><ul className="pp-season-list">{seasonal.slice(0, 6).map(p => <li key={p.uuid}><button type="button" onClick={() => onOpen(p.uuid)}><Icon name="folder" /><span>{p.title}</span><small>{STATE_LABEL[p.effectiveStatus]}</small></button></li>)}</ul>{!seasonal.length && <p className="pp-muted">Set seasonal months in a project to see it here.</p>}</Panel>
-      <Panel title="Recent Updates" icon="clock" className="pp-updates"><ul>{updates.map(p => <li key={p.uuid}><button type="button" onClick={() => onOpen(p.uuid)}><Icon name="folder" /><strong>{p.title}</strong><span>{STATE_LABEL[p.effectiveStatus]} · {progress(p).done}/{progress(p).total} steps or parts</span><time>{new Date(p.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time></button></li>)}</ul>{!updates.length && <p className="pp-muted">Your project updates will appear here.</p>}</Panel>
+      <Panel title="Recent Updates" icon="clock" className="pp-updates"><ul>{updates.map(p => <li key={p.uuid}><button type="button" onClick={() => onOpen(p.uuid)}><Icon name="folder" /><strong>{p.title}</strong><span>{STATE_LABEL[p.effectiveStatus]} · {progressText(p)}</span><time>{new Date(p.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time></button></li>)}</ul>{!updates.length && <p className="pp-muted">Your project updates will appear here.</p>}</Panel>
     </aside></div>
   </div>;
 }

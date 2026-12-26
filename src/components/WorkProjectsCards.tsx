@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import type { JiraIssue, RedEpic, WorkspaceSprint } from '../api/dashboard';
-import { AREA_LABEL, STATE_LABEL, type Area, type Project, type ProjectEntry } from '../api/projects';
+import { AREA_LABEL, STATE_LABEL, percentOf, type Area, type Project, type ProjectEntry } from '../api/projects';
 import { Picture } from './ProjectJournal';
 import { SPRINT_STATUS } from './SprintCard';
 import { CardHeader } from './YourDay';
@@ -154,13 +154,14 @@ export function ProjectsCard({ projects, loading, error, onOpen, onOpenProject, 
             : <ul className="dt-projects">{shown.slice(0, 5).map((p, i) => {
               const { done, total } = p.progress.steps;
               const finished = total > 0 && done >= total;
-              const pct = total ? Math.round((done / total) * 100) : null;
+              const own = p.percentComplete != null;
+              const pct = percentOf(p);
               return <li key={p.uuid}><button type="button" className={`dt-project${i === 0 ? ' dt-project-lead' : ''}`} onClick={() => onOpenProject(p.uuid)}>
                 <Cover project={p} />
                 <span className="dt-project-main">
                   <strong title={p.title}>{p.title}</strong>
                   <small>{svg(AREA_ART[p.primaryArea])}<b>{AREA_LABEL[p.primaryArea]}</b> · {STATE_LABEL[p.effectiveStatus]}</small>
-                  {total ? <span className="dt-epic-progress"><span className="dt-track" aria-label={`${done} of ${total} steps done`}><i style={{ width: `${pct}%` }} /></span><em>{finished || total <= 12 ? `${done} / ${total}` : `${pct}%`}</em></span>
+                  {pct !== null ? <span className="dt-epic-progress"><span className="dt-track" aria-label={own ? `${pct}% complete` : `${done} of ${total} steps done`}><i style={{ width: `${pct}%` }} /></span><em>{!own && (finished || total <= 12) ? `${done} / ${total}` : `${pct}%`}</em></span>
                     : <small className="dt-muted">No steps set</small>}
                 </span>
                 {finished ? <span className="dt-done-mark" title="Every step is done">{svg(CHECK_CIRCLE)}</span>

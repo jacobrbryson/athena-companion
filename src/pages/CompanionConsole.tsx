@@ -27,6 +27,7 @@ import { ActionProposal, ActionProposalFolded } from '../components/ActionPropos
 import { useActions } from '../athena/useActions';
 import { useInbox } from '../athena/useInbox';
 import { NotificationsPanel } from '../components/NotificationsPanel';
+import { SafetyCheckin } from '../components/HouseWatch';
 import { LocalServerPanel } from '../components/LocalServerPanel';
 import {
   IntegrationsPanel,
@@ -732,6 +733,9 @@ export function CompanionConsole() {
       {/* Above every view, the dashboard home included: part of Athena is
           broken (owner only, checks that are down). */}
       <SystemBanner onOpen={() => navigateDashboard('System')} />
+
+      {/* Above every view, for everyone in the household, kids included: LOCK DOWN's check-in. */}
+      <SafetyCheckin />
 
       {/* Above every view, for everyone: Athena is answering on a backup model
           (Gemini out of quota, a drill), and what that changes. */}

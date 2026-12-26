@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { localDay } from '../api/healthPlan';
 import { labsApi, type LabHistory, type LabReport, type LabResult } from '../api/healthRecords';
 import { Icon, Modal, noon } from './HealthPage';
 import { HealthTrendChart } from './HealthTrendChart';
 import { LabSheet } from './LabSheet';
 import { PageHeader } from './PageHeader';
-import { addDays, changeOf, rangeWords, seriesOf, tidy, valueWords, type LabSeries } from './healthRecordMath';
+import { addDays, addMonths, changeOf, rangeWords, seriesOf, tidy, valueWords, type LabSeries } from './healthRecordMath';
 import './health.css';
 import './nutrition.css';
 import './symptoms.css';
@@ -49,6 +50,44 @@ function useLabs() {
   return { data, error, load };
 }
 
+const RECHECK_IN = [[3, '3 months'], [6, '6 months'], [12, '1 year']] as const;
+/** The day they mean to test again by. It only shows here; nothing is sent. */
+function RecheckSheet({ on, onClose, onSaved }: { on: string | null; onClose: () => void; onSaved: () => void }) {
+  const today = localDay();
+  const [date, setDate] = useState(on ?? addMonths(today, 3));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async (next: string | null) => {
+    setBusy(true); setError('');
+    try { await labsApi.recheck(next); onSaved(); } catch (e) { setError((e as Error).message || 'Couldn’t save that.'); setBusy(false); }
+  };
+  return <Modal title="Recheck by" eyebrow="LABS" onClose={onClose}>
+    <form className="hp-form" onSubmit={e => { e.preventDefault(); void save(date); }}>
+      <div className="hp-span sym-quick lab-recheck-in" role="group" aria-label="How long from today">{RECHECK_IN.map(([months, label]) => {
+        const day = addMonths(today, months);
+        return <button key={months} type="button" aria-pressed={date === day} onClick={() => setDate(day)}>{label}</button>;
+      })}</div>
+      <label className="hp-span">Or pick the day<input type="date" required value={date} min={today} max={addMonths(today, 36)} onChange={e => setDate(e.target.value)} /></label>
+      <p className="health-modal-hint hp-span">Cholesterol usually shows a change in diet within 2 to 3 months. Your doctor may want some tests sooner. The date stays on this card until you save results from around then; I won’t send a reminder.</p>
+      {error && <p className="hp-error hp-span" role="alert">{error}</p>}
+      <div className="hp-span hp-form-actions pvn-acts">{on && <button type="button" className="hp-link hp-danger" disabled={busy} onClick={() => void save(null)}>Remove date</button>}
+        <button type="submit" className="dashboard-chat-cta" disabled={busy || !date}>{busy ? 'Saving…' : 'Save'} <span>↗</span></button></div>
+    </form>
+  </Modal>;
+}
+/** The date line and the buttons under the latest report, the same on the card and the page. */
+function LabActions({ data, onAdd, onChanged }: { data: LabHistory; onAdd: () => void; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const on = data.recheck_on ?? null;
+  return <>
+    {on && <p className={`lab-recheck${on < localDay() ? ' lab-recheck-due' : ''}`}><Icon name="calendar" /><span>{on < localDay() ? 'Recheck was due' : 'Recheck by'} <strong>{day(on)}</strong></span><button type="button" className="hp-link" onClick={() => setOpen(true)}>Change</button></p>}
+    <div className="sym-quick hr-after"><button type="button" onClick={onAdd}><Icon name="plus" />Add results</button>
+      {!on && data.reports.length > 0 && <button type="button" onClick={() => setOpen(true)}><Icon name="calendar" />Set a recheck date</button>}</div>
+    {open && <RecheckSheet on={on} onClose={close} onSaved={() => { close(); onChanged(); }} />}
+  </>;
+}
+
 /** The Health page's card: the latest report, and what was outside its range. */
 export function LabsCard({ onHistory }: { onHistory: () => void }) {
   const { data, error, load } = useLabs();
@@ -66,7 +105,7 @@ export function LabsCard({ onHistory }: { onHistory: () => void }) {
       {out.length > 0 && <ul className="lab-brief">{out.slice(0, 4).map(r => <li key={r.uuid}><strong>{r.name}</strong><b>{valueWords(r)} <small>{r.unit}</small></b><Place r={r} /></li>)}</ul>}
       {out.length > 4 && <p className="hr-line">and {out.length - 4} more</p>}
     </>}
-    {data && <div className="sym-quick hr-after"><button type="button" onClick={() => setAdding(true)}><Icon name="plus" />Add results</button></div>}
+    {data && <LabActions data={data} onAdd={() => setAdding(true)} onChanged={load} />}
     {adding && data && <LabSheet history={data} report={null} onClose={close} onSaved={() => { close(); load(); }} />}
   </section>;
 }
@@ -126,7 +165,7 @@ export function LabsPage({ onAsk, onHealth }: { onAsk: (text: string) => void; o
           <p className="lab-sum">{out.length ? `${out.length} outside the lab’s range` : 'Nothing outside the lab’s range'}</p>
           {out.length > 0 && <ul className="lab-list lab-list-wide">{out.map(s => <Test key={s.key} series={s} latest={on} onOpen={setOpen} />)}</ul>}
         </> : <p className="hp-empty">Photograph a lab report or type it in, and each test is followed from one report to the next.</p>}
-        <div className="sym-quick hr-after"><button type="button" onClick={() => setSheet({ report: null })}><Icon name="plus" />Add results</button></div>
+        <LabActions data={data} onAdd={() => setSheet({ report: null })} onChanged={load} />
       </section></div>
       {groups.length > 0 && <div className="lab-groups">{groups.map(g => <section key={g.id} className="hp-panel">
         <header><h2>{g.name}</h2></header>

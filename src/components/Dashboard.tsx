@@ -60,6 +60,7 @@ import { dashboardPath, healthWatchPath, healthWatchUuidFromPath, personKeyFromP
 import { WeatherPanel } from './WeatherPanel';
 import { usePropertyIssues, reportedWhen, ReportIssueDrawer, IssueDetailsDrawer, ActiveIssueBanner, IssueList, troubleshootPrompt, findProPrompt } from './PropertyIssues';
 import type { PropertyIssue } from '../api/propertyIssues';
+import { HouseWatchHome } from './HouseWatch';
 import { useVehicles, VehicleList, VehicleDrawer, VehicleDetailsDrawer, vehiclePrompt, SmartcarPanel, VehicleDeadlineBanner } from './PropertyVehicles';
 import { useTaxes, TaxList } from './PropertyTaxes';
 import { BillScanDrawer } from './BillScan';
@@ -2228,6 +2229,7 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
       <HomeHero greeting={greeting} firstName={firstName} blurb={blurb} nodes={nodes} />
       {data.summary.error && <p className="dashboard-notice" role="status">Connected data is unavailable. {data.summary.error}</p>}
       <EmergencyBanner onAsk={onAsk} onPlaces={onPlaces} inline />
+      <HouseWatchHome onSecurity={() => setPropertyTab('property-security')} />
       {vehicleDeadline}
       <WorkBanner events={events} workingLocations={summary?.calendar.data?.workingLocations} timeZone={timeZone} now={now} jira={summary?.jira.status === 'ready' ? summary.jira.data : null} onOpen={go('Calendar')} onOpenWork={go('Work')} />
       {listCards('top')}

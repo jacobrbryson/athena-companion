@@ -125,3 +125,10 @@ export function axisOf(values: number[]): { lo: number; hi: number; step: number
   const ticks = Array.from({ length: last - first + 1 }, (_, i) => Number(((first + i) * step).toPrecision(10)));
   return { lo: ticks[0], hi: ticks[ticks.length - 1], step, ticks };
 }
+
+/** A day some months on, kept inside a shorter month: Nov 30 + 3 is Feb 28. */
+export function addMonths(date: string, months: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m + months, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last))).toISOString().slice(0, 10);
+}

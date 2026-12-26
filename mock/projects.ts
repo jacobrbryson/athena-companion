@@ -68,7 +68,7 @@ function project(over: Any): Any {
     valueNote: null, seasonMonths: null, conditions: [], serves: [], involvesChildren: false, visibility: 'private',
     areas: [{ area: 'home', primary: true }], steps: [], lastProgressAt: null, completedAt: null,
     source: 'manual', importKey: null, refCode: null, revision: null, pinnedAt: null,
-    budget: { working: null, ceiling: null, note: null }, items: [], createdAt: now(), updatedAt: now(), ...over,
+    budget: { working: null, ceiling: null, note: null }, percentComplete: null, items: [], createdAt: now(), updatedAt: now(), ...over,
   };
 }
 const step = (title: string, status = 'todo', over: Any = {}) => ({ uuid: uid('step'), ordinal: 0, title, detail: null, status, who: 'me', blockedOn: null, dueOn: null, effortMinutes: null, indoor: null, completedAt: null,
@@ -82,7 +82,7 @@ const gutters = project({ title: 'Clean gutters', status: 'done', priority: 4, c
 const rain = project({ title: 'Film the gutters in the next rain', status: 'waiting', waitingOn: 'rain', conditions: ['during_rain'], effort: { min: 30, max: 60, note: null } });
 const insulate = project({ title: 'Insulate the attic', status: 'active', priority: 4, hardDeadline: inDays(30), effort: { min: 360, max: 720, note: '1–2 Saturdays' }, steps: [step('Measure joist depth', 'done'), step('Buy batts'), step('Air-seal the top plates')] });
 const shelves = project({ title: 'Rehang the garage shelves', status: 'ready', effort: { min: 120, max: 120, note: null }, indoor: true });
-const steps = project({ title: 'Front walkway steps', status: 'active', steps: [step('Set the bottom step'), step('Plants'), step('Accent lighting')] });
+const steps = project({ title: 'Front walkway steps', status: 'active', percentComplete: 90, steps: [step('Set the bottom step'), step('Plants'), step('Accent lighting')] });
 const bulk = project({ title: 'Put on 20 lb of muscle', status: 'active', priority: 4, areas: [{ area: 'health', primary: true }], startsOn: inDays(-8), endsOn: inDays(143), metric: { source: 'weight', start: 180, target: 200, unit: 'lb' } });
 const coaching = project({ title: 'Coach the U10 team', status: 'active', areas: [{ area: 'community', primary: true }, { area: 'family', primary: false }, { area: 'health', primary: false }], endsOn: inDays(9), involvesChildren: true });
 const item = (kind: 'spec' | 'material', label: string, value: string | null, unit: string | null, status = 'pending', cost: [number, number] | null = null) =>

@@ -99,7 +99,8 @@ export function mockHealthRecords(p: string, method: string, body: any, today: s
   }
   const all = reports(today);
   const keep = (next: LabReport[]) => localStorage.setItem('mock_labs', JSON.stringify(next.sort((a, b) => b.collected_on.localeCompare(a.collected_on))));
-  if (method === 'GET') return { groups: GROUPS, markers: MARKERS, reports: all } satisfies LabHistory;
+  if (method === 'GET') return { groups: GROUPS, markers: MARKERS, reports: all, recheck_on: localStorage.getItem('mock_recheck') } satisfies LabHistory;
+  if (uuid === 'recheck') { if (body.recheck_on) localStorage.setItem('mock_recheck', body.recheck_on); else localStorage.removeItem('mock_recheck'); return { recheck_on: body.recheck_on }; }
   if (uuid === 'scan') return new Promise<LabPage>(done => setTimeout(() => done({
     collected_on: today, lab_name: 'Riverside Family Clinic', accession: 'A-1', fasting_hours: 8, fasting: null, other_name: localStorage.getItem('mock_lab_name'),
     results: [

@@ -353,7 +353,7 @@ em.hp-tone-idle { color: var(--hp-dim); } .hp-tone-dot.hp-tone-idle { background
   .hp-week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .hp-rings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .hp-progress-body { grid-template-columns: minmax(0, 1fr); }
-  .hp-progress-side { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .hp-progress-side { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
   .hp-tabs { display: flex; } .hp-tabs button { flex: 1; padding: 7px 4px; font-size: 13px; }
   .hp-form { grid-template-columns: minmax(0, 1fr); }
   /* Food forms are short numbers: two to a row keeps them on one screen. */
@@ -459,3 +459,4 @@ em.hp-tone-idle { color: var(--hp-dim); } .hp-tone-dot.hp-tone-idle { background
   .hp-food-summary li { grid-template-columns: 10px auto; gap: 1px 8px; line-height: 1.25; }
   .hp-food-summary li b { grid-column: 2; color: #b9cfdb; font-size: 12px; }
 }
+.hp-nutrition .hp-nutrients { margin-top: 16px; }

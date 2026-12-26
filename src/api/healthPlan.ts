@@ -34,6 +34,8 @@ export interface NutritionTargets {
   target_weight_kg?: number | null; start_weight_kg?: number | null;
   target_body_fat_percent?: number | null; start_body_fat_percent?: number | null;
   target_lean_mass_kg?: number | null; start_lean_mass_kg?: number | null;
+  /** Cardio minutes a week (migration 0145; absent before it). */
+  cardio_minutes?: number | null;
 }
 /** What a food can carry beyond the macros. Null or absent is unknown, never zero. */
 export interface FoodNutrients {

@@ -149,7 +149,9 @@ export function ProjectRow({ p, snap, onOpen, compact = false }: { p: Project; s
   const followUp = ex?.dueFollowUps[0] ?? null;
   const session = ex?.upcomingSessions[0] ?? null;
   const finishing = p.completion && ['outcome_unverified', 'ready_for_confirmation'].includes(p.completion.state) ? p.completion : null;
-  const progress = p.progress.contributors.total
+  const progress = p.percentComplete != null
+    ? { done: p.percentComplete, total: 100, label: 'complete' }
+    : p.progress.contributors.total
     ? { ...p.progress.contributors, label: 'parts done' }
     : p.progress.steps.total ? { ...p.progress.steps, label: 'steps done' } : null;
   const pending = toVerify(p).length;
@@ -178,7 +180,7 @@ export function ProjectRow({ p, snap, onOpen, compact = false }: { p: Project; s
       {finishing && <small className="text-xs text-emerald-200/90">{COMPLETION_LABEL[finishing.state]}</small>}
       {progress && <span className="mt-1 flex items-center gap-2 text-[10px] text-slate-500">
         <span className="h-1 flex-1 overflow-hidden rounded bg-slate-800"><span className="block h-full bg-cyan-500/70" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} /></span>
-        {progress.done}/{progress.total} {progress.label}
+        {p.percentComplete != null ? `${progress.done}%` : `${progress.done}/${progress.total}`} {progress.label}
       </span>}
     </button>
   </li>;
@@ -256,7 +258,7 @@ const str = (v: number | null | undefined) => (v === null || v === undefined ? '
 
 interface Draft {
   title: string; goal: string; kind: string; status: ProjectState; waitingOn: string; priority: number;
-  refCode: string; revision: string; budgetWorking: string; budgetCeiling: string; budgetNote: string;
+  refCode: string; revision: string; budgetWorking: string; budgetCeiling: string; budgetNote: string; percent: string;
   areas: Area[]; primaryArea: Area;
   startsOn: string; endsOn: string; hardDeadline: string;
   effortMin: string; effortMax: string; effortNote: string; indoor: '' | 'yes' | 'no';
@@ -271,7 +273,7 @@ function draftOf(p: Project | null, area: Area): Draft {
     title: p?.title ?? '', goal: p?.goal ?? '', kind: p?.kind ?? '', status: p?.status ?? 'idea',
     waitingOn: p?.waitingOn ?? '', priority: p?.priority ?? 3,
     refCode: p?.refCode ?? '', revision: p?.revision ?? '',
-    budgetWorking: str(p?.budget?.working), budgetCeiling: str(p?.budget?.ceiling), budgetNote: p?.budget?.note ?? '',
+    budgetWorking: str(p?.budget?.working), budgetCeiling: str(p?.budget?.ceiling), budgetNote: p?.budget?.note ?? '', percent: str(p?.percentComplete),
     areas: p?.areas.map(a => a.area) ?? [area], primaryArea: p?.primaryArea ?? area,
     startsOn: p?.startsOn ?? '', endsOn: p?.endsOn ?? '', hardDeadline: p?.hardDeadline ?? '',
     effortMin: p?.effort.min != null ? String(p.effort.min / 60) : '', effortMax: p?.effort.max != null ? String(p.effort.max / 60) : '',
@@ -291,6 +293,7 @@ function inputOf(d: Draft): ProjectInput {
     waitingOn: d.status === 'waiting' ? d.waitingOn || null : null, priority: d.priority,
     refCode: d.refCode.trim() || null, revision: d.revision.trim().replace(/^v/i, '') || null,
     budget: { working: num(d.budgetWorking), ceiling: num(d.budgetCeiling), note: d.budgetNote || null },
+    percentComplete: num(d.percent),
     areas: d.areas, primaryArea: d.primaryArea,
     startsOn: d.startsOn || null, endsOn: d.endsOn || null, hardDeadline: d.hardDeadline || null,
     effort: { min: mins(d.effortMin), max: mins(d.effortMax), note: d.effortNote || null },
@@ -484,7 +487,7 @@ export function ProjectEditor({ state, uuid, area = 'home', onClose, onOpen }: {
         })}</div></div>
     </Section>
 
-    <Section title="Effort, cost & budget" open={!!(draft.effortMin || draft.diyLow || draft.proLow || draft.budgetWorking || draft.budgetCeiling)}>
+    <Section title="Effort, cost & budget" open={!!(draft.percent || draft.effortMin || draft.diyLow || draft.proLow || draft.budgetWorking || draft.budgetCeiling)}>
       <div className="grid grid-cols-3 gap-2">
         <div><label className={label} htmlFor="pj-emin">Hours (low)</label><input id="pj-emin" inputMode="decimal" className={field} value={draft.effortMin} onChange={e => set('effortMin', e.target.value)} /></div>
         <div><label className={label} htmlFor="pj-emax">Hours (high)</label><input id="pj-emax" inputMode="decimal" className={field} value={draft.effortMax} onChange={e => set('effortMax', e.target.value)} /></div>
@@ -493,6 +496,8 @@ export function ProjectEditor({ state, uuid, area = 'home', onClose, onOpen }: {
             <option value="">Not said</option><option value="yes">Indoors</option><option value="no">Outdoors</option>
           </select></div>
       </div>
+      <div><label className={label} htmlFor="pj-pct">Percent complete</label><input id="pj-pct" type="number" min={0} max={100} step={1} className={field} value={draft.percent} onChange={e => set('percent', e.target.value)} placeholder="Counted from steps" />
+        <p className="mt-1 text-xs text-slate-500">Shows instead of the step count until you clear it.</p></div>
       <div><label className={label} htmlFor="pj-enote">Effort note</label><input id="pj-enote" className={field} value={draft.effortNote} maxLength={64} onChange={e => set('effortNote', e.target.value)} placeholder="plus cure, 1–2 Saturdays…" /></div>
       <div className="grid grid-cols-2 gap-2">
         <div><label className={label} htmlFor="pj-dl">DIY $ low</label><input id="pj-dl" inputMode="decimal" className={field} value={draft.diyLow} onChange={e => set('diyLow', e.target.value)} /></div>

@@ -62,7 +62,7 @@ export interface LabReport {
   uuid: string; collected_on: string; lab_name: string | null; fasting: boolean | null; fasting_hours: number | null; notes: string | null; source: string;
   results: LabResult[];
 }
-export interface LabHistory { groups: { id: string; name: string }[]; markers: LabMarker[]; /** Newest first. */ reports: LabReport[] }
+export interface LabHistory { groups: { id: string; name: string }[]; markers: LabMarker[]; /** Newest first. */ reports: LabReport[]; /** The day they mean to test again by; null once newer results settle it. */ recheck_on?: string | null }
 /** `must`: can't be saved until it's fixed. Anything else needs a yes. */
 export interface LabProblem { field: string; reason: string; must: boolean }
 export interface LabRowDraft { marker: string | null; name: string; value: string; unit: string; range: string; flag: string; confirmed?: boolean }
@@ -80,6 +80,7 @@ export const labsApi = {
   scan: (imageBase64: string) => api.post<LabPage>(`${labs}/scan`, { imageBase64, mimeType: 'image/jpeg' }),
   add: (draft: LabReportDraft) => api.post<{ uuid: string }>(labs, draft),
   update: (uuid: string, draft: LabReportDraft) => api.put<{ uuid: string }>(one(uuid), draft),
+  recheck: (on: string | null) => api.put<{ recheck_on: string | null }>(`${labs}/recheck`, { recheck_on: on }),
   remove: (uuid: string) => api.del<{ ok: true }>(one(uuid)),
   restore: (uuid: string) => api.post<{ ok: true }>(`${one(uuid)}/restore`),
 };

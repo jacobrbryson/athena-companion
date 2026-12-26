@@ -201,3 +201,6 @@
 .nut-dislike-add { display: flex; gap: 8px; margin-top: 14px; }
 .nut-dislike-add input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid #2c6a80; border-radius: 8px; background: #04222eaa; color: #dcecf6; font-size: 13px; }
 .nut-taste { display: grid; gap: 8px; margin: 0; } .nut-taste > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; } .nut-taste dt { font-weight: 700; color: #ffb400; } .nut-taste dd { margin: 0; }
+.nut-target-more { display: grid; gap: 7px; margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid #1d3550; list-style: none; font-size: 13px; }
+.nut-target-more li { display: flex; justify-content: space-between; gap: 10px; color: #a7bdd2; }
+.nut-target-more b { color: #e8f3ff; font-weight: 600; }

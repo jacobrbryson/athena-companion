@@ -5,7 +5,7 @@ import { Picture } from './ProjectJournal';
 import { CardLook, NextActionCard, BlockersCard, SessionsCard, DoneWhenCard, StepDetails } from './ProjectExecution';
 import { linksOf, StateChip, budgetLine, effortLine, costLine, toVerify, type ProjectsState } from './Projects';
 import {
-  projectsApi, AREA_LABEL, PRIORITY_LABEL, COMPLETION_LABEL, phaseNames,
+  projectsApi, AREA_LABEL, PRIORITY_LABEL, COMPLETION_LABEL, phaseNames, percentOf,
   type Project, type ProjectEntry, type ProjectItem, type ProjectStep, type PlanPhase,
 } from '../api/projects';
 
@@ -56,7 +56,7 @@ export function ProjectDashboard({ state, project, backLabel, onBack, onEdit, on
   const cover = useCover(project);
   const done = project.progress.steps.done;
   const total = project.progress.steps.total;
-  const pct = total ? Math.round((done / total) * 100) : null;
+  const pct = percentOf(project);
   const status = statusOf(project);
   const month = new Date().getMonth() + 1;
   const inSeason = !project.seasonMonths || project.seasonMonths.includes(month);
@@ -91,7 +91,7 @@ export function ProjectDashboard({ state, project, backLabel, onBack, onEdit, on
     <div className="stat-row">
       <Stat label="Target completion" icon="Calendar" value={target ? new Date(`${target}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Not set'} note={effortLine(project) ?? (project.hardDeadline ? 'hard deadline' : undefined)} />
       <Stat label="Budget" icon="Tasks" value={project.budget?.working != null ? money(project.budget.working) : '—'} note={budgetLine(project) ?? costLine(project) ?? 'no budget yet'} />
-      <Stat label="Completion" icon="Completed" value={pct === null ? '—' : `${pct}%`} note={total ? `${done} of ${total} steps` : 'no steps yet'} tone={pct === 100 ? 'good' : undefined} />
+      <Stat label="Completion" icon="Completed" value={pct === null ? '—' : `${pct}%`} note={[project.percentComplete != null && 'set by you', total ? `${done} of ${total} steps` : project.percentComplete == null && 'no steps yet'].filter(Boolean).join(' · ')} tone={pct === 100 ? 'good' : undefined} />
       <Stat label="Status" icon="Projects" value={status.value} note={status.note} tone={status.tone} />
       <Stat label="Season" icon="Weather" value={MONTH[month - 1]} note={!inSeason ? 'out of season' : project.conditions.length ? `needs ${project.conditions.join(', ').replace(/_/g, ' ')} — check the forecast` : 'any weather noted'} tone={inSeason ? 'good' : 'low'} />
     </div>

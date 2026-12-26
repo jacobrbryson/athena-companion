@@ -185,3 +185,9 @@
 .pvn-setup fieldset { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .pvn-setup legend { margin-bottom: 10px; color: #dcecf6; font-size: 14px; }
 .pvn-setup .sym-quick button[aria-pressed="true"] { border-color: #4fb5ff; background: #174a72; color: #fff; }
+.lab-recheck { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: #dcecf6; font-size: 13px; }
+.lab-recheck > .hp-icon { flex: none; width: 16px; height: 16px; color: #7cc8ff; }
+.lab-recheck .hp-link { margin-left: auto; }
+.lab-recheck-due span, .lab-recheck-due > .hp-icon { color: #ffb366; }
+.lab-recheck-in { margin: 0; }
+.lab-recheck-in button[aria-pressed="true"] { border-color: #4fb5ff; background: #174a72; color: #fff; }

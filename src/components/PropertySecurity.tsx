@@ -3,6 +3,7 @@ import { propertySecurityApi, type SecurityDevice, type SecurityEvent, type Secu
 import { Icon, useMediaUrl } from './securityShared';
 import { SecuritySightings } from './SecuritySightings';
 import { SecurityGuardian } from './SecurityGuardian';
+import { StancePanel } from './HouseWatch';
 import './propertySecurity.css';
 
 const DAY = 24 * 60 * 60_000;
@@ -209,6 +210,7 @@ export function PropertySecurity({ enabled }: { enabled: boolean }) {
 
   const cameras = (data?.devices || []).filter(d => d.capabilities.includes('camera'));
   return <div className="ps">
+    {!error.includes('not authorized') && <StancePanel enabled={enabled} />}
     <StatusStrip data={data} error={error} media={media} refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefresh(n => n + 1); }} />
     {error && <p className="ps-alert" role="alert">{error}</p>}
     {/* Guardian reads its own state from the database, so it shows even while the bridge is down — that is when "couldn't verify" matters. */}
@@ -220,7 +222,7 @@ export function PropertySecurity({ enabled }: { enabled: boolean }) {
     </div>}
     {data?.status === 'ready' && <SecuritySightings enabled={enabled} cameras={cameras} media={media} />}
     {(data?.status === 'ready' || media.length > 0) && <KeptMedia media={media} error={mediaError} onOpen={m => setViewing({ kind: 'kept', media: m })} />}
-    <p className="ps-fine">Images and clips are captured only when someone asks — or by a Guardian check you switched on (the nightly sweep, and the umbrella when storms are near) — and each capture may wake a battery camera. A Guardian frame is kept only when it shows a problem. Every fresh image and recorded clip is kept in the household's private cloud bucket until deleted. Motion frames are sent to Athena to log who and what was seen; sightings are kept 30 days. She alerts only for alerts you set.</p>
+    <p className="ps-fine">Images and clips are captured when someone asks, by a Guardian check you switched on (the nightly sweep, and the umbrella when storms are near), and by themselves while the house is Locked Up (short clips of unknown people) or on LOCK DOWN (short clips of anyone). Each capture may wake a battery camera. A Guardian frame is kept only when it shows a problem. Every fresh image and recorded clip is kept in the household's private cloud bucket until deleted. Motion frames are sent to Athena to log who and what was seen; sightings are kept 30 days. She alerts for the alerts you set, and for more while the house is above Home.</p>
     {viewing && <Viewer viewing={viewing} onClose={() => setViewing(null)} onChange={onChange} />}
   </div>;
 }

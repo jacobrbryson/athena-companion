@@ -16,6 +16,8 @@ export interface Workout {
   distance_meter: number | null;
   /** Minutes per heart-rate zone: zone_zero … zone_five. */
   minutes_in_zone: Record<string, number> | null;
+  /** What it adds to a weekly cardio goal: zones 2-3 once, 4-5 double, lifting never (core_api workoutHistory.js). Absent on an older server. */
+  cardio_minutes?: number;
 }
 
 export const workoutsApi = {

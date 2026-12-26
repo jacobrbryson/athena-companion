@@ -782,6 +782,7 @@ function NutritionPanel({ food, targets, loading, onOpen, onManage, onChanged }:
           <span>{m.label}</span>
         </div>;
       })}</div>
+      {!!food?.entries.length && <DayNutrients sums={food.nutrients} targets={targets} />}
       <div className="hp-nutrition-actions">
         <LogFoodMenu label="Log food" busy={busy} favorites={food?.favorites || []} onFavorite={(uuid, n) => void logFavorite(uuid, n)}
           recent={food?.recent || []} onEntry={d => void logEntry(d)}
@@ -1101,6 +1102,7 @@ function BodyTargetsEditor({ targets, weighIns, onClose, onSaved }: { targets: N
     weight: lbStr(targets?.target_weight_kg), weight_start: lbStr(targets?.start_weight_kg),
     fat: pctStr(targets?.target_body_fat_percent), fat_start: pctStr(targets?.start_body_fat_percent),
     lean: lbStr(targets?.target_lean_mass_kg), lean_start: lbStr(targets?.start_lean_mass_kg),
+    cardio: pctStr(targets?.cardio_minutes),
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1123,10 +1125,12 @@ function BodyTargetsEditor({ targets, weighIns, onClose, onSaved }: { targets: N
         target_weight_kg: kg(w), start_weight_kg: kg(ws),
         target_body_fat_percent: f, start_body_fat_percent: fs == null ? null : Math.round(fs * 10) / 10,
         target_lean_mass_kg: kg(l), start_lean_mass_kg: kg(ls),
+        // Only when it changed, so an older server still takes the body goals.
+        ...(draft.cardio.trim() !== pctStr(targets?.cardio_minutes) ? { cardio_minutes: numOrNull(draft.cardio) } : {}),
       })).targets);
     } catch (err) { setError((err as Error).message || 'Couldn’t save those.'); setBusy(false); }
   };
-  return <Modal title="Body targets" eyebrow="PROGRESS · WHERE YOU’RE HEADING" onClose={onClose}>
+  return <Modal title="Progress targets" eyebrow="PROGRESS · WHERE YOU’RE HEADING" onClose={onClose}>
     <form className="hp-form" onSubmit={save}>
       <label>Weight goal (lb)<input inputMode="decimal" value={draft.weight} onChange={set('weight')} placeholder="Optional" /></label>
       <label>Starting from (lb)<input inputMode="decimal" value={draft.weight_start} onChange={set('weight_start')} placeholder={hint(now.weight, 'lb')} /></label>
@@ -1134,7 +1138,9 @@ function BodyTargetsEditor({ targets, weighIns, onClose, onSaved }: { targets: N
       <label>Starting from (%)<input inputMode="decimal" value={draft.fat_start} onChange={set('fat_start')} placeholder={hint(now.fat, '%')} /></label>
       <label>Lean mass goal (lb)<input inputMode="decimal" value={draft.lean} onChange={set('lean')} placeholder="Optional" /></label>
       <label>Starting from (lb)<input inputMode="decimal" value={draft.lean_start} onChange={set('lean_start')} placeholder={hint(now.lean, 'lb')} /></label>
-      <p className="health-modal-hint hp-span">Progress runs from where you started to the goal, up or down. Leave a start blank to begin from today’s reading; leave a goal blank to have no target for it.</p>
+      <label className="hp-span">Cardio a week (minutes)<input inputMode="numeric" value={draft.cardio} onChange={set('cardio')} placeholder="Optional" /></label>
+      <p className="health-modal-hint hp-span">The usual guideline is 150 moderate minutes a week, or 75 hard ones. Hard minutes count double here, so 150 covers both.</p>
+      <p className="health-modal-hint hp-span">Body goals run from where you started to the goal, up or down. Leave a start blank to begin from today’s reading; leave a goal blank to have no target for it.</p>
       {error && <p className="hp-error hp-span" role="status">{error}</p>}
       <div className="hp-span hp-form-actions"><button type="submit" className="dashboard-chat-cta" disabled={busy}>{busy ? 'Saving…' : 'Save targets'} <span>↗</span></button></div>
     </form>
@@ -1157,13 +1163,13 @@ function towardGoal(start: number | null, now: number | null, goal: number | nul
   return { share: Math.max(0, share), left: Math.abs(goal - now), reached: false };
 }
 
-function GoalRow({ label, now, unit, goal, progress, violet }: { label: string; now: number | null; unit: string; goal: string | null; progress: ReturnType<typeof towardGoal>; violet?: boolean }) {
+function GoalRow({ label, now, unit, goal, progress, violet, whole }: { label: string; now: number | null; unit: string; goal: string | null; progress: ReturnType<typeof towardGoal>; violet?: boolean; /** No decimals. */ whole?: boolean }) {
   return <div className="hp-goal">
     <small>{label}</small>
-    <strong>{now != null ? `${now.toFixed(1)} ${unit}` : '—'}</strong>
+    <strong>{now != null ? `${now.toFixed(whole ? 0 : 1)} ${unit}` : '—'}</strong>
     {goal != null ? <>
       <div className={`hp-bar hp-bar-thin${violet ? ' hp-bar-violet' : ''}`} role="progressbar" aria-label={`${label} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((progress?.share ?? 0) * 100)}><i style={{ width: `${(progress?.share ?? 0) * 100}%` }} /></div>
-      <span className="hp-goal-note">Goal {goal}{progress && <> · {progress.reached ? <b className="hp-good">reached</b> : `${progress.left.toFixed(1)} ${unit} to go`}</>}</span>
+      <span className="hp-goal-note">Goal {goal}{progress && <> · {progress.reached ? <b className="hp-good">reached</b> : `${progress.left.toFixed(whole ? 0 : 1)} ${unit} to go`}</>}</span>
     </> : <span className="hp-goal-note">No target set</span>}
   </div>;
 }
@@ -1230,7 +1236,8 @@ function ProgramEditor({ program, onClose, onSaved }: { program: TrainingProgram
 // Progress
 // ---------------------------------------------------------------------------
 type ProgressTab = 'weight' | 'fat' | 'strength' | 'cardio';
-const CARDIO = /running|cycling|biking|spin|rowing|swimming|soccer|hiking|walking|elliptical|stairmaster|hiit/;
+/** Monday of the week a day falls in. */
+const mondayOf = (date: string) => { const d = noon(date); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
 function Progress({ weighIns, workouts, days, targets, weightPlan, bodyNote, onTargets }: { weighIns: WeighIn[]; workouts: Workout[] | null; days: number; targets: NutritionTargets | null; weightPlan?: { value: number; title: string } | null; bodyNote: ReactNode; onTargets: () => void }) {
   const [tab, setTab] = useState<ProgressTab>('weight');
   const since = Date.now() - days * DAY;
@@ -1240,26 +1247,26 @@ function Progress({ weighIns, workouts, days, targets, weightPlan, bodyNote, onT
         .map(w => ({ date: new Date(w.at).toLocaleDateString('en-CA'), value: tab === 'weight' ? lbOf(w.weight_kg) : w.body_fat_percent }))
         .filter((p): p is { date: string; value: number } => p.value != null);
     }
-    // Strength and cardio: minutes a week (a day at a time for a week's range).
-    const rows = (workouts || []).filter(w => noon(w.date).getTime() >= since - DAY && (tab === 'strength' ? /lifting|strength|functional|crossfit/.test(w.sport || '') : CARDIO.test(w.sport || '')));
-    const bucket = days <= 7 ? 1 : 7;
-    const n = Math.max(1, Math.ceil(days / bucket));
+    // Strength and cardio: minutes a week, Monday to Sunday, this week last.
+    const minutes = (w: Workout) => (tab === 'cardio' ? w.cardio_minutes ?? 0 : /lifting|strength|functional|crossfit/.test(w.sport || '') ? w.minutes : 0);
+    const n = Math.ceil(days / 7), thisWeek = noon(mondayOf(localDay())).getTime();
     return Array.from({ length: n }, (_, i) => {
-      const end = Date.now() - (n - 1 - i) * bucket * DAY;
-      const start = end - bucket * DAY;
-      const value = rows.filter(w => { const t = noon(w.date).getTime(); return t > start && t <= end; }).reduce((a, w) => a + w.minutes, 0);
-      return { date: localDay(new Date(end)), value };
+      const date = new Date(thisWeek - (n - 1 - i) * 7 * DAY).toISOString().slice(0, 10);
+      return { date, value: (workouts || []).filter(w => mondayOf(w.date) === date).reduce((a, w) => a + minutes(w), 0) };
     });
   }, [tab, weighIns, workouts, since, days]);
+  // Unknown, not zero, with no workouts on record or a server that doesn't count them yet.
+  const cardioNow = useMemo(() => (workouts?.some(w => w.cardio_minutes != null) ? workouts.filter(w => mondayOf(w.date) === mondayOf(localDay())).reduce((a, w) => a + (w.cardio_minutes ?? 0), 0) : null), [workouts]);
+  const cardioGoal = targets?.cardio_minutes ?? null;
   const latest = weighIns[0];
   const weekAgo = weighIns.find(w => Date.parse(w.at) <= Date.now() - 6.5 * DAY);
   const headline = tab === 'weight' ? (latest ? `${lbOf(latest.weight_kg).toFixed(1)} lb` : '—')
     : tab === 'fat' ? (latest?.body_fat_percent != null ? `${latest.body_fat_percent.toFixed(1)} %` : '—')
-      : `${Math.round(points.reduce((a, p) => a + p.value, 0))} min`;
+      : tab === 'cardio' ? `${cardioNow ?? 0} min` : `${Math.round(points.reduce((a, p) => a + p.value, 0))} min`;
   const change = tab === 'weight' && latest && weekAgo ? { v: lbOf(latest.weight_kg) - lbOf(weekAgo.weight_kg), unit: ' lb', span: '7d' }
     : tab === 'fat' && latest?.body_fat_percent != null && weekAgo?.body_fat_percent != null ? { v: latest.body_fat_percent - weekAgo.body_fat_percent, unit: ' %', span: '7d' }
       : null;
-  const unitNote = tab === 'strength' ? `lifting, minutes per ${days <= 7 ? 'day' : 'week'}` : tab === 'cardio' ? `cardio, minutes per ${days <= 7 ? 'day' : 'week'}` : null;
+  const unitNote = tab === 'strength' ? 'lifting, minutes per week' : tab === 'cardio' ? `this week${cardioGoal != null ? `, goal ${cardioGoal}` : ''}` : null;
   const lean = latest?.fat_free_mass_kg != null ? lbOf(latest.fat_free_mass_kg) : null;
   const weightGoal = targets?.target_weight_kg != null ? lbOf(targets.target_weight_kg) : null;
   const weightNow = latest ? lbOf(latest.weight_kg) : null;
@@ -1285,13 +1292,16 @@ function Progress({ weighIns, workouts, days, targets, weightPlan, bodyNote, onT
         {(tab === 'weight' || tab === 'fat') && bodyNote ? bodyNote
           : (tab === 'strength' || tab === 'cardio') && workouts === null ? <p className="hp-empty">Loading workouts…</p>
             : points.length < 2 ? <p className="hp-empty">Not enough {tab === 'weight' || tab === 'fat' ? 'weigh-ins' : 'workouts'} in this window yet.</p>
-              : <LineChart points={points} goal={tab === 'weight' ? weightPlan?.value ?? null : tab === 'fat' ? fatGoal : null} bars={tab === 'strength' || tab === 'cardio'} />}
+              : <LineChart points={points} goal={tab === 'weight' ? weightPlan?.value ?? null : tab === 'fat' ? fatGoal : tab === 'cardio' ? cardioGoal : null} bars={tab === 'strength' || tab === 'cardio'} />}
         {(tab === 'weight' || tab === 'fat') && days > oldestOnRecord + 7 && weighIns.length > 0 && <p className="hp-footnote">Scale history on record reaches back {oldestOnRecord} days.</p>}
+        {tab === 'cardio' && <p className="hp-footnote">Weeks start on Monday. Minutes in heart-rate zones 2 and 3 count once, zones 4 and 5 double. Easier minutes and lifting don’t count.</p>}
       </div>
       <aside className="hp-progress-side">
         <GoalRow label="Weight" now={weightNow} unit="lb" violet goal={weightGoal != null ? `${round(weightGoal)} lb` : null} progress={towardGoal(startLb, weightNow, weightGoal)} />
         <GoalRow label="Body Fat" now={fatNow} unit="%" goal={fatGoal != null ? `${round(fatGoal)} %` : null} progress={towardGoal(startFat, fatNow, fatGoal)} />
         <GoalRow label="Lean Mass" now={lean} unit="lb" goal={leanGoal != null ? `${round(leanGoal)} lb` : null} progress={towardGoal(startLean, lean, leanGoal)} />
+        {(cardioNow != null || cardioGoal != null) && <GoalRow label="Cardio This Week" now={cardioNow} unit="min" whole goal={cardioGoal != null ? `${cardioGoal} min` : null}
+          progress={cardioNow != null && cardioGoal != null ? { share: Math.min(1, cardioNow / cardioGoal), left: Math.max(0, cardioGoal - cardioNow), reached: cardioNow >= cardioGoal } : null} />}
       </aside>
     </div>
   </section>;
@@ -1307,12 +1317,14 @@ function LineChart({ points, goal, bars }: { points: { date: string; value: numb
   const step = (hi - lo) / 3 > 10 ? Math.ceil((hi - lo) / 30) * 10 : Math.max(1, Math.ceil((hi - lo) / 3));
   lo = bars ? 0 : Math.floor(lo / step) * step;
   hi = lo + step * 3;
-  const x = (i: number) => left + (i * (w - left - 8)) / Math.max(1, points.length - 1);
+  const barW = Math.max(3, Math.min(22, (w - left) / points.length - 4));
+  // Bars stand clear of the axis numbers and the edge.
+  const inset = bars ? barW / 2 + 4 : 0;
+  const x = (i: number) => left + inset + (i * (w - left - 8 - 2 * inset)) / Math.max(1, points.length - 1);
   const y = (v: number) => top + (1 - (v - lo) / (hi - lo)) * (h - top - bottom);
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   const ticks = [0, 1, 2, 3].map(i => lo + step * i);
   const labelAt = [0, Math.round((points.length - 1) / 3), Math.round((2 * (points.length - 1)) / 3), points.length - 1];
-  const barW = Math.max(3, Math.min(22, (w - left) / points.length - 4));
   return <svg className="hp-chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Progress chart">
     <defs><linearGradient id="hpFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#2a8cff" stopOpacity=".35" /><stop offset="1" stopColor="#2a8cff" stopOpacity="0" /></linearGradient></defs>
     {ticks.map(t => <g key={t}><line x1={left} x2={w - 4} y1={y(t)} y2={y(t)} stroke="#1d3443" /><text x={left - 8} y={y(t) + 4} textAnchor="end">{t}</text></g>)}

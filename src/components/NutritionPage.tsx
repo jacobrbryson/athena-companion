@@ -345,6 +345,7 @@ export function NutritionPage({ groceriesNote, onAsk, onHealth, onProvisions }: 
           <span style={{ color: m.color }}><Icon name={MACRO_ICON[m.key]} /></span>
           <div><strong>{m.label}</strong><small>{targets?.[m.target] ? <><b>{targets[m.target]!.toLocaleString()}</b> {unitOf(m.key)}/day</> : 'Not set'}</small></div>
           <Icon name="chevron" className="hp-chev" /></button></li>)}</ul>
+        <ul className="nut-target-more">{NUTRIENTS.map(({ key, name, unit, limit }) => <li key={key}><span>{name}</span><b>{targets?.[key] ? `${limit ? 'under' : 'at least'} ${targets[key]!.toLocaleString()} ${unit}` : 'Not set'}</b></li>)}</ul>
       </Panel>
     </div>
     <div className="nut-grid nut-g3">

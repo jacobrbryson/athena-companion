@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { dashboardApi, type AgentRun, type CalendarEvent, type JiraIssue, type Website, type Workplace, type WorkplacesOverview } from '../api/dashboard';
-import type { Project } from '../api/projects';
+import { percentOf, type Project } from '../api/projects';
 import { areaOf, clock, zonedDay } from './CalendarPage';
 import { Icon } from './HealthPage';
 import { PageHeader } from './PageHeader';
@@ -316,8 +316,8 @@ export function WorkOverview(props: Props) {
               return <li key={p.uuid}><button type="button" onClick={() => onOpenProject(p.uuid)}>
                 <i className="wp-dot" style={{ background: toneOf(owner) }} />
                 <span className="wp-project-name">{p.title}{nameOf(owner) && <small> ({nameOf(owner)})</small>}</span>
-                <span className="hp-bar hp-bar-thin wp-bar"><i style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></span>
-                <span className="wp-count">{total ? `${done}/${total}` : '—'}</span>
+                <span className="hp-bar hp-bar-thin wp-bar"><i style={{ width: `${percentOf(p) ?? 0}%` }} /></span>
+                <span className="wp-count">{p.percentComplete != null ? `${p.percentComplete}%` : total ? `${done}/${total}` : '—'}</span>
                 <em className={`wp-chip ${projectTab === 'active' ? 'wp-chip-green' : projectTab === 'hold' ? 'wp-chip-amber' : 'wp-chip-blue'}`}>{projectTab === 'active' ? 'Active' : projectTab === 'hold' ? 'On hold' : 'Done'}</em>
               </button></li>;
             })}</ul>}
