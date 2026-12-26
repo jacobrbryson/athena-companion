@@ -418,8 +418,6 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
         <NutritionPanel food={food} targets={targets} loading={!plan && !planError} onOpen={o => { setFoodOpen(o); setEditing('food'); }} onManage={onNutrition} onChanged={n => setPlan(prev => prev && { ...prev, nutrition: n })} />
         <Progress weighIns={weighIns} workouts={workouts} days={PROGRESS_DAYS} targets={targets} weightPlan={weightPlan} bodyNote={bodyNote} onTargets={() => setEditing('body')} />
         <SymptomsCard onHistory={onSymptoms} />
-        <BloodPressureCard onHistory={onBloodPressure} />
-        <LabsCard onHistory={onLabs} />
         <PreventionCard onOpen={onPrevention} />
       </div>
       <div className="hp-stack">
@@ -433,6 +431,8 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
             <span className={`hp-tone-dot hp-tone-${w.tone}`}><Icon name={w.tone === 'good' ? 'check' : w.tone === 'ok' ? 'minus' : w.tone === 'bad' ? 'down' : 'minus'} /></span>
           </button></li>)}</ul>
         </section>}
+        <BloodPressureCard onHistory={onBloodPressure} />
+        <LabsCard onHistory={onLabs} />
       </div>
     </div>
 

@@ -339,11 +339,12 @@ em.hp-tone-idle { color: var(--hp-dim); } .hp-tone-dot.hp-tone-idle { background
 @media (max-width: 1100px) {
   .hp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .hp-grid, .hp-grid-bottom { grid-template-columns: minmax(0, 1fr); }
-  /* One column: Nutrition, the program, Progress, then Wellness last. */
+  /* One column: Nutrition, Symptoms, Blood Pressure and Labs (1, in their own files), Prevention, the program, Progress, then Wellness last. */
   .hp-grid-bottom > .hp-stack { display: contents; }
-  .hp-grid-bottom .hp-program { order: 1; }
-  .hp-grid-bottom .hp-progress { order: 2; }
-  .hp-grid-bottom .hp-wellness { order: 3; }
+  .hp-grid-bottom .hr-card.hp-prevention { order: 2; }
+  .hp-grid-bottom .hp-program { order: 3; }
+  .hp-grid-bottom .hp-progress { order: 4; }
+  .hp-grid-bottom .hp-wellness { order: 5; }
 }
 @media (max-width: 760px) {
   .hp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

@@ -159,29 +159,29 @@
 @media (max-width: 1100px) { .hp-grid-bottom .hr-card { order: 1; } }
 
 /* The prevention checklist (Prevention.tsx). */
-.prv-brief small { grid-column: 1 / -1; color: var(--hp-sub); font-size: 12px; }
-:is(.prv-list, .prv-brief) .prv-over { color: #ffb366; }
-.prv-count { color: var(--hp-sub); font-size: 13px; font-weight: 400; }
-.prv-list { margin-top: 10px; }
-.prv-list li { padding: 0; border: 0; }
-.prv-list li + li { border-top: 1px solid #1d3550; }
-.prv-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 9px 0; color: inherit; text-align: left; }
-.prv-list button > span:nth-child(2) { flex: 1; min-width: 0; }
-.prv-list strong { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-.prv-list small { display: block; margin-top: 1px; color: var(--hp-sub); font-size: 12px; }
-.prv-list button:hover strong { color: #7fd8ff; }
-.prv-list button > .hp-icon { flex: none; width: 15px; height: 15px; color: #58708a; }
-.prv-mark { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border: 1.5px solid #3f6485; border-radius: 50%; }
-.prv-mark .hp-icon { width: 13px; height: 13px; stroke-width: 2.6; }
-.prv-done { border-color: #33e0a1; background: #33e0a1; color: #071222; }
-.prv-ask { border-style: dashed; }
-.prv-later, .prv-off { border-color: #223a52; }
-.prv-foot { max-width: 720px; margin-top: 16px; color: var(--hp-sub); font-size: 12px; line-height: 1.6; }
-.prv-why { margin-top: 14px; color: #dcecf6; font-size: 14px; line-height: 1.55; }
-.prv-facts { display: grid; gap: 6px; margin: 14px 0 18px; font-size: 13px; }
-.prv-facts div { display: grid; grid-template-columns: 62px 1fr; gap: 10px; }
-.prv-facts dt { color: var(--hp-sub); }
-.prv-facts dd { margin: 0; color: #e8f3ff; }
-.prv-setup fieldset { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.prv-setup legend { margin-bottom: 10px; color: #dcecf6; font-size: 14px; }
-.prv-setup .sym-quick button[aria-pressed="true"] { border-color: #4fb5ff; background: #174a72; color: #fff; }
+.pvn-brief small { grid-column: 1 / -1; color: var(--hp-sub); font-size: 12px; }
+:is(.pvn-list, .pvn-brief) .pvn-over { color: #ffb366; }
+.pvn-count { color: var(--hp-sub); font-size: 13px; font-weight: 400; }
+.pvn-list { margin-top: 10px; }
+.pvn-list li { padding: 0; border: 0; }
+.pvn-list li + li { border-top: 1px solid #1d3550; }
+.pvn-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 9px 0; color: inherit; text-align: left; }
+.pvn-list button > span:nth-child(2) { flex: 1; min-width: 0; }
+.pvn-list strong { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.pvn-list small { display: block; margin-top: 1px; color: var(--hp-sub); font-size: 12px; }
+.pvn-list button:hover strong { color: #7fd8ff; }
+.pvn-list button > .hp-icon { flex: none; width: 15px; height: 15px; color: #58708a; }
+.pvn-mark { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border: 1.5px solid #3f6485; border-radius: 50%; }
+.pvn-mark .hp-icon { width: 13px; height: 13px; stroke-width: 2.6; }
+.pvn-done { border-color: #33e0a1; background: #33e0a1; color: #071222; }
+.pvn-ask { border-style: dashed; }
+.pvn-later, .pvn-off { border-color: #223a52; }
+.pvn-foot { max-width: 720px; margin-top: 16px; color: var(--hp-sub); font-size: 12px; line-height: 1.6; }
+.pvn-why { margin-top: 14px; color: #dcecf6; font-size: 14px; line-height: 1.55; }
+.pvn-facts { display: grid; gap: 6px; margin: 14px 0 18px; font-size: 13px; }
+.pvn-facts div { display: grid; grid-template-columns: 62px 1fr; gap: 10px; }
+.pvn-facts dt { color: var(--hp-sub); }
+.pvn-facts dd { margin: 0; color: #e8f3ff; }
+.pvn-setup fieldset { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.pvn-setup legend { margin-bottom: 10px; color: #dcecf6; font-size: 14px; }
+.pvn-setup .sym-quick button[aria-pressed="true"] { border-color: #4fb5ff; background: #174a72; color: #fff; }

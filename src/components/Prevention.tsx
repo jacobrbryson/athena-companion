@@ -47,7 +47,7 @@ export function PreventionCard({ onOpen }: { onOpen: () => void }) {
   const { data, error, load } = usePrevention();
   const todo = data?.items.filter(i => i.group === 'todo') ?? [];
   const done = data?.items.filter(i => i.group === 'done').length ?? 0;
-  return <section className="hp-panel hr-card">
+  return <section className="hp-panel hr-card hp-prevention">
     <header><h2>Prevention</h2>{data && !data.needs_setup && <button type="button" className="hp-link" onClick={onOpen}>Checklist <Icon name="arrowRight" /></button>}</header>
     {error && <p className="hp-empty">{error} <button type="button" className="hp-link" onClick={load}>Retry</button></p>}
     {!data && !error && <p className="hp-empty">Loading…</p>}
@@ -55,7 +55,7 @@ export function PreventionCard({ onOpen }: { onOpen: () => void }) {
       <div className="sym-quick hr-after"><button type="button" onClick={onOpen}><Icon name="check" />Set it up</button></div></>}
     {data && !data.needs_setup && <>
       <p className="hr-line">{todo.length ? `${todo.length} to do · ${done} up to date` : `You’re up to date on all ${done}.`}</p>
-      {todo.length > 0 && <ul className="lab-brief prv-brief">{todo.slice(0, 3).map(i => <li key={i.id}><strong>{i.name}</strong><small className={i.overdue ? 'prv-over' : undefined}>{stands(i)}</small></li>)}</ul>}
+      {todo.length > 0 && <ul className="lab-brief pvn-brief">{todo.slice(0, 3).map(i => <li key={i.id}><strong>{i.name}</strong><small className={i.overdue ? 'pvn-over' : undefined}>{stands(i)}</small></li>)}</ul>}
       {todo.length > 3 && <p className="hr-line">and {todo.length - 3} more</p>}
     </>}
   </section>;
@@ -75,7 +75,7 @@ function Setup({ data, onSaved, onCancel }: { data: PreventionList; onSaved: (d:
     try { onSaved(await preventionApi.setup(screenings, data.setup.knows_birthday || !year.trim() ? null : Number(year))); }
     catch (err) { setError((err as Error).message || 'Couldn’t save that.'); setBusy(false); }
   };
-  return <form className="hp-form prv-setup" onSubmit={save}>
+  return <form className="hp-form pvn-setup" onSubmit={save}>
     <fieldset className="hp-span"><legend>Which screenings should I show?</legend>
       <div className="sym-quick">{SHOW.map(([id, name]) => <button key={id} type="button" aria-pressed={screenings === id} onClick={() => { setScreenings(id); setError(''); }}>{name}</button>)}</div>
       <p className="hp-each">Mammograms, prostate and a few others are only for some people. The rest are for everyone.</p></fieldset>
@@ -105,16 +105,16 @@ function Detail({ item, onClose, onSaved, onAsk }: { item: PreventionItem; onClo
     void run(() => preventionApi.save(item.id, { status: 'done', done_on: unsure ? null : on, choice: choice || null }), `Saved: ${item.name}.`);
   };
   return <Modal title={item.name} eyebrow={item.kind === 'vaccine' ? 'VACCINE' : 'SCREENING'} onClose={onClose}>
-    <p className="prv-why">{item.why}</p>
-    <dl className="prv-facts"><div><dt>When</dt><dd>{item.when}</dd></div><div><dt>Source</dt><dd>{item.by}</dd></div>
+    <p className="pvn-why">{item.why}</p>
+    <dl className="pvn-facts"><div><dt>When</dt><dd>{item.when}</dd></div><div><dt>Source</dt><dd>{item.by}</dd></div>
       {item.had && <div><dt>Yours</dt><dd>{[item.done_on ? day(item.done_on) : 'Had it, no date', item.from_records && 'from your readings or labs', item.due_on && `next ${day(item.due_on)}`].filter(Boolean).join(' · ')}</dd></div>}</dl>
-    {item.group === 'off' ? <div className="hp-form-actions prv-acts"><button type="button" className="dashboard-chat-cta" disabled={busy} onClick={() => void run(() => preventionApi.clear(item.id), `${item.name} is back on your list.`)}>Put it back on my list <span>↗</span></button></div>
+    {item.group === 'off' ? <div className="hp-form-actions pvn-acts"><button type="button" className="dashboard-chat-cta" disabled={busy} onClick={() => void run(() => preventionApi.clear(item.id), `${item.name} is back on your list.`)}>Put it back on my list <span>↗</span></button></div>
       : <form className="hp-form" onSubmit={save}>
         {item.choices && <label className="hp-span">Which test<select value={choice} onChange={e => { setChoice(e.target.value); setError(''); }}><option value="">Choose…</option>{item.choices.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
         {!unsure && <label className="hp-span">When you had it<input type="date" value={on} max={localDay()} onChange={e => { setOn(e.target.value); setError(''); }} /></label>}
         {item.once && <label className="hp-span hp-check"><input type="checkbox" checked={unsure} onChange={e => { setUnsure(e.target.checked); setError(''); }} /> I’ve had it, but I don’t know when</label>}
         {error && <p className="hp-error hp-span" role="alert">{error}</p>}
-        <div className="hp-span hp-form-actions prv-acts">
+        <div className="hp-span hp-form-actions pvn-acts">
           {own ? <button type="button" className="hp-link hp-danger" disabled={busy} onClick={() => void run(() => preventionApi.clear(item.id), `Cleared: ${item.name}.`)}>Clear</button>
             : <button type="button" className="hp-link" disabled={busy} onClick={() => void run(() => preventionApi.save(item.id, { status: 'not_for_me' }), `${item.name} moved to Not for me.`)}>Not for me</button>}
           <button type="button" className="hp-link" onClick={() => onAsk(`Tell me about this one on my prevention checklist: ${item.name}. Why would I want it, and what should I ask my doctor?`)}>Ask Athena</button>
@@ -144,14 +144,14 @@ export function PreventionPage({ onAsk, onHealth }: { onAsk: (text: string) => v
           const items = data.items.filter(i => i.group === g.id);
           if (!items.length) return null;
           return <div key={g.id} className="nut-grid"><section className="hp-panel">
-            <header><h2>{g.title} <small className="prv-count">{items.length}</small></h2></header>
+            <header><h2>{g.title} <small className="pvn-count">{items.length}</small></h2></header>
             {g.blurb && <p className="hr-line">{g.blurb}</p>}
-            <ul className="prv-list">{items.map(i => <li key={i.id}><button type="button" onClick={() => { setNote(''); setOpen(i); }}>
-              <span className={`prv-mark prv-${i.group}`}>{i.group === 'done' && <Icon name="check" />}</span>
-              <span><strong>{i.name}</strong><small className={i.overdue ? 'prv-over' : undefined}>{stands(i)}</small></span><Icon name="chevron" /></button></li>)}</ul>
+            <ul className="pvn-list">{items.map(i => <li key={i.id}><button type="button" onClick={() => { setNote(''); setOpen(i); }}>
+              <span className={`pvn-mark pvn-${i.group}`}>{i.group === 'done' && <Icon name="check" />}</span>
+              <span><strong>{i.name}</strong><small className={i.overdue ? 'pvn-over' : undefined}>{stands(i)}</small></span><Icon name="chevron" /></button></li>)}</ul>
           </section></div>;
         })}
-        <p className="prv-foot">For adults at ordinary risk, from US guidelines checked in December 2026. A condition, a medicine or your family’s history can change what you need, so go over it with your doctor. <button type="button" className="hp-link" onClick={() => { setNote(''); setChanging(true); }}>Change which screenings I see</button></p></>}
+        <p className="pvn-foot">For adults at ordinary risk, from US guidelines checked in December 2026. A condition, a medicine or your family’s history can change what you need, so go over it with your doctor. <button type="button" className="hp-link" onClick={() => { setNote(''); setChanging(true); }}>Change which screenings I see</button></p></>}
     </div>
     {open && <Detail key={open.id} item={open} onClose={close} onAsk={onAsk} onSaved={(d, text) => { setData(d); setNote(text); setOpen(null); }} />}
   </div>;
