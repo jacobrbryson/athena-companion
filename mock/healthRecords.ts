@@ -1,4 +1,4 @@
-import type { BpDraft, BpHistory, BpSitting, LabHistory, LabMarker, LabPage, LabReport, LabReportDraft, LabResult, LabRowDraft } from '../src/api/healthRecords';
+import type { BpDraft, BpHistory, BpSitting, BpSlot, BpWeekState, LabHistory, LabMarker, LabPage, LabReport, LabReportDraft, LabResult, LabRowDraft } from '../src/api/healthRecords';
 
 /** Made-up blood pressure and labs for dev:mock. mock_bp='[]' / mock_labs='[]' preview the empty cards. A scan answers with a page that needs a look. */
 
@@ -50,10 +50,35 @@ function reports(today: string): LabReport[] {
   ];
 }
 
+/** mock_bp_week holds { starts_on, morning, evening }. An earlier starts_on previews a week under way, or a finished one. */
+function mockWeek(method: string, body: any, today: string, rows: BpDraftRow[]): BpWeekState | { ok: true } {
+  if (method === 'DELETE') { localStorage.removeItem('mock_bp_week'); return { ok: true }; }
+  const now = new Date().toTimeString().slice(0, 5), mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const stored = JSON.parse(localStorage.getItem('mock_bp_week') || 'null');
+  const running = stored && add(stored.starts_on, 6) >= today;
+  if (method === 'POST') localStorage.setItem('mock_bp_week', JSON.stringify({ starts_on: running ? stored.starts_on : now < '14:00' ? today : add(today, 1), morning: body.morning, evening: body.evening }));
+  const w = JSON.parse(localStorage.getItem('mock_bp_week') || 'null');
+  const reminders = !localStorage.getItem('mock_no_push');
+  if (!w) return { week: null, reminders };
+  const partOf = (t: string) => (mins(t) < (mins(w.morning) + mins(w.evening)) / 2 ? 'morning' : 'evening');
+  const inside = rows.filter(r => r.taken_on >= w.starts_on && r.taken_on <= add(w.starts_on, 6) && r.taken_time);
+  const avg = (list: BpDraftRow[]) => (list.length ? { systolic: mean(list.map(r => mean(r.readings.map(x => x.systolic)))), diastolic: mean(list.map(r => mean(r.readings.map(x => x.diastolic)))), pulse: 60, sittings: list.length } : null);
+  const slots = Array.from({ length: 7 }, (_, d) => add(w.starts_on, d)).flatMap(date => (['morning', 'evening'] as const).map((part): BpSlot => {
+    const a = avg(inside.filter(r => r.taken_on === date && partOf(r.taken_time!) === part));
+    const passed = date < today || (date === today && part === 'morning' && partOf(now) === 'evening');
+    return { date, part, at: '', status: a ? 'done' : passed ? 'missed' : date === today && now >= w[part] ? 'due' : 'upcoming', systolic: a?.systolic ?? null, diastolic: a?.diastolic ?? null };
+  }));
+  const finished = today > add(w.starts_on, 6) || slots[13].status === 'done', all = avg(inside), days = new Set(inside.map(r => r.taken_on)).size;
+  return { reminders, week: { uuid: 'week', ...w, ends_on: add(w.starts_on, 6), today, day: Math.round((Date.parse(today) - Date.parse(w.starts_on)) / 86400000) + 1, slots, done: slots.filter(s => s.status === 'done').length, finished,
+    next: finished ? null : slots.find(s => s.status === 'due' || s.status === 'upcoming') ?? null,
+    report: finished ? { week: { days, sittings: inside.length, needed: 3, systolic: days < 3 ? null : all!.systolic, diastolic: days < 3 ? null : all!.diastolic, category: days < 3 ? null : all!.systolic >= 130 || all!.diastolic >= 80 ? 'stage1' : all!.systolic >= 120 ? 'elevated' : 'normal' }, overall: all, morning: avg(inside.filter(r => partOf(r.taken_time!) === 'morning')), evening: avg(inside.filter(r => partOf(r.taken_time!) === 'evening')) } : null } };
+}
+
 export function mockHealthRecords(p: string, method: string, body: any, today: string, fail: Fail): unknown {
   const uuid = decodeURIComponent(p.split('/')[6] || '');
   if (p.startsWith('/api/v1/dashboard/health/blood-pressure')) {
     const rows = sittings(today);
+    if (uuid === 'week') return mockWeek(method, body, today, rows);
     const keep = (next: BpDraftRow[]) => localStorage.setItem('mock_bp', JSON.stringify(next));
     const shape = (s: BpDraftRow): BpSitting => ({ ...s, systolic: mean(s.readings.map(r => r.systolic)), diastolic: mean(s.readings.map(r => r.diastolic)), pulse: s.readings[0].pulse, average: null });
     if (method === 'GET') {

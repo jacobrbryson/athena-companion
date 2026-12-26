@@ -23,6 +23,25 @@ export type BpDraft = Pick<BpSitting, 'taken_on' | 'taken_time' | 'arm' | 'notes
 export type BpSaved = { sitting: BpSitting; warning: string | null };
 
 const bp = '/api/v1/dashboard/health/blood-pressure';
+/** "Measure for a week" (core_api services/pressureWeek.js): seven days, morning and evening. */
+export type BpPart = 'morning' | 'evening';
+export interface BpSlot { date: string; part: BpPart; at: string; status: 'done' | 'missed' | 'due' | 'upcoming'; systolic: number | null; diastolic: number | null }
+export type BpMean = BpReading & { sittings: number };
+export interface BpWeek {
+  uuid: string; starts_on: string; ends_on: string; morning: string; evening: string; today: string; day: number;
+  slots: BpSlot[]; done: number; finished: boolean; next: BpSlot | null;
+  /** Once it's finished. `week.category` is null when it covers too few days. */
+  report: { week: BpHistory['week']; overall: BpMean | null; morning: BpMean | null; evening: BpMean | null } | null;
+}
+/** `reminders`: whether a notification can reach them at all. */
+export interface BpWeekState { week: BpWeek | null; reminders: boolean }
+export const pressureWeekApi = {
+  get: () => api.get<BpWeekState>(`${bp}/week`),
+  /** Starts one, or changes the times of the one that's running. */
+  start: (morning: string, evening: string) => api.post<BpWeekState>(`${bp}/week`, { morning, evening, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+  end: () => api.del<{ ok: true }>(`${bp}/week`),
+};
+
 export const bloodPressureApi = {
   list: () => api.get<BpHistory>(`${bp}?today=${localDay()}&days=366`),
   add: (draft: BpDraft) => api.post<BpSaved>(bp, draft),

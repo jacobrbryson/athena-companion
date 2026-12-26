@@ -1,4 +1,4 @@
-import type { BpSitting, LabHistory, LabPage, LabProblem, LabResult, LabRowDraft } from '../api/healthRecords';
+import type { BpMean, BpSitting, BpWeek, LabHistory, LabPage, LabProblem, LabResult, LabRowDraft } from '../api/healthRecords';
 
 /** Arithmetic for the Blood pressure and Labs screens. Nothing here judges a number. */
 
@@ -14,6 +14,35 @@ export function bpAverage(sittings: BpSitting[], from: string, to: string, keep:
   const each = (key: 'systolic' | 'diastolic') => Math.round(mean(inside.map(s => mean(s.readings.map(r => r[key])))));
   return inside.length ? { systolic: each('systolic'), diastolic: each('diastolic'), sittings: inside.length } : null;
 }
+
+// --- "Measure for a week" ----------------------------------------------------------
+
+export const BP_CATEGORY = { normal: 'normal range', elevated: 'elevated range', stage1: 'stage 1 range', stage2: 'stage 2 range' } as const;
+const dayWords = (date: string, options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) => new Date(noon(date)).toLocaleDateString('en-US', { timeZone: 'UTC', ...options });
+export const clock12 = (hhmm: string) => `${Number(hhmm.slice(0, 2)) % 12 || 12}:${hhmm.slice(3, 5)} ${Number(hhmm.slice(0, 2)) < 12 ? 'AM' : 'PM'}`;
+
+/** "This evening at 8:30 PM", "Tomorrow morning at 7:30 AM"; "now" for one that's open. */
+export function nextWords(w: BpWeek): string {
+  if (!w.next) return '';
+  const { date, part, status } = w.next;
+  const day = date === w.today ? `This ${part}` : date === addDays(w.today, 1) ? `Tomorrow ${part}` : `${dayWords(date, { weekday: 'long' })} ${part}`;
+  return status === 'due' ? `${day}, now` : `${day} at ${clock12(w[part])}`;
+}
+
+/** The finished week as plain text, to paste to a doctor. Only what was measured. */
+export function doctorText(w: BpWeek): string {
+  const r = w.report;
+  if (!r?.overall) return '';
+  const line = (name: string, a: BpMean | null) => (a ? [`${name}: ${a.systolic}/${a.diastolic} mm Hg${a.pulse ? `, pulse ${a.pulse}` : ''} (${a.sittings} ${a.sittings === 1 ? 'session' : 'sessions'})`] : []);
+  const cell = (date: string, part: string) => { const s = w.slots.find(x => x.date === date && x.part === part); return s?.systolic ? `${s.systolic}/${s.diastolic}` : '-'; };
+  return [
+    `Home blood pressure, ${dayWords(w.starts_on)} to ${dayWords(w.ends_on, { month: 'short', day: 'numeric', year: 'numeric' })}`,
+    ...line('Average', r.overall), ...line('Mornings', r.morning), ...line('Evenings', r.evening),
+    '', 'Day: morning, evening',
+    ...weekDays(w).map(d => `${dayWords(d, { weekday: 'short', month: 'short', day: 'numeric' })}: ${cell(d, 'morning')}, ${cell(d, 'evening')}`),
+  ].join('\n');
+}
+export const weekDays = (w: Pick<BpWeek, 'starts_on'>) => Array.from({ length: 7 }, (_, i) => addDays(w.starts_on, i));
 
 export interface LabPoint extends LabResult { on: string; report: string; fasting: boolean | null }
 export interface LabSeries { key: string; name: string; group: string; unit: string | null; /** Newest first. */ points: LabPoint[] }

@@ -1,10 +1,12 @@
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { localDay } from '../api/healthPlan';
-import { bloodPressureApi, type BpCategory, type BpHistory, type BpSitting } from '../api/healthRecords';
+import { bloodPressureApi, type BpHistory, type BpSitting } from '../api/healthRecords';
 import { Icon, Modal, noon, shortDate } from './HealthPage';
 import { HealthTrendChart } from './HealthTrendChart';
 import { PageHeader } from './PageHeader';
-import { addDays, bpAverage, type BpAverage } from './healthRecordMath';
+import { BpGuide, PressureWeek, useBpWeek, WeekSetup } from './BpWeek';
+import { addDays, BP_CATEGORY as CATEGORY, bpAverage, type BpAverage } from './healthRecordMath';
 import './health.css';
 import './nutrition.css';
 import './symptoms.css';
@@ -19,7 +21,6 @@ import './healthRecords.css';
 const RANGES = [30, 90, 365] as const;
 const SHOWN = 12;
 const BLUE = '#3987e5', ORANGE = '#d95926';
-const CATEGORY: Record<BpCategory, string> = { normal: 'normal range', elevated: 'elevated range', stage1: 'stage 1 range', stage2: 'stage 2 range' };
 const clock = (t: string | null) => (t ? new Date(`2000-01-01T${t}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '');
 const pair = (r: { systolic: number; diastolic: number }) => `${r.systolic}/${r.diastolic}`;
 const when = (s: BpSitting) => [shortDate(s.taken_on), clock(s.taken_time)].filter(Boolean).join(', ');
@@ -128,6 +129,21 @@ export function BloodPressurePage({ onAsk, onHealth }: { onAsk: (text: string) =
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string; undo?: () => void } | null>(null);
   const close = useCallback(() => setForm(null), []);
+  const plan = useBpWeek();
+  const [guide, setGuide] = useState(false);
+  const [setup, setSetup] = useState(false);
+  const closeGuide = useCallback(() => setGuide(false), []);
+  const closeSetup = useCallback(() => setSetup(false), []);
+  const reloadWeek = plan.load;
+  const measured = useCallback(() => { load(); reloadWeek(); }, [load, reloadWeek]);
+  // A reminder's link (?measure=1) opens the guide, once.
+  const { search, pathname } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!new URLSearchParams(search).has('measure')) return;
+    setGuide(true);
+    navigate(pathname, { replace: true });
+  }, [search, pathname, navigate]);
   const today = data?.today || localDay();
   const from = addDays(today, -(range - 1));
   const sittings = useMemo(() => data?.sittings ?? [], [data]);
@@ -137,7 +153,7 @@ export function BloodPressurePage({ onAsk, onHealth }: { onAsk: (text: string) =
 
   const run = async (fn: () => Promise<unknown>, text: string, undo?: () => void) => {
     setBusy(true); setNote(null);
-    try { await fn(); setNote({ ok: true, text, undo }); load(); }
+    try { await fn(); setNote({ ok: true, text, undo }); measured(); }
     catch (e) { setNote({ ok: false, text: (e as Error).message || 'Couldn’t save that.' }); } finally { setBusy(false); }
   };
   const remove = (s: BpSitting) => void run(() => bloodPressureApi.remove(s.uuid), `Removed ${pair(s)}.`, () => void run(() => bloodPressureApi.add(s), `${pair(s)} is back.`));
@@ -153,8 +169,10 @@ export function BloodPressurePage({ onAsk, onHealth }: { onAsk: (text: string) =
     <div className="nut-body">{!data ? (!error && <p className="hp-empty">Loading…</p>) : <>
       <div className="nut-grid"><section className="hp-panel">
         <header><h2><Icon name="heart" className="nut-cyan" /> Your blood pressure</h2></header><Headline data={data} />
-        <div className="sym-quick hr-after"><button type="button" onClick={() => setForm({ sitting: null })}><Icon name="plus" />Log a reading</button></div>
+        <div className="sym-quick hr-after"><button type="button" onClick={() => setForm({ sitting: null })}><Icon name="plus" />Log a reading</button>
+          {plan.state && !plan.state.week && <button type="button" onClick={() => setSetup(true)}><Icon name="calendar" />Measure for a week</button>}</div>
       </section></div>
+      {plan.state?.week && <div className="nut-grid"><PressureWeek week={plan.state.week} reminders={plan.state.reminders} onMeasure={() => setGuide(true)} onTimes={() => setSetup(true)} onChanged={reloadWeek} /></div>}
       {sittings.length > 0 && <>
         {sittings.length > 1 && <div className="nut-grid"><section className="hp-panel">
           <header><h2><Icon name="chart" className="nut-cyan" /> Trend</h2>
@@ -182,6 +200,8 @@ export function BloodPressurePage({ onAsk, onHealth }: { onAsk: (text: string) =
         </section></div>
       </>}
     </>}</div>
-    {form && <BpForm {...form} onClose={close} onSaved={s => { setNote({ ok: true, text: `Saved ${pair(s)}.` }); load(); }} />}
+    {form && <BpForm {...form} onClose={close} onSaved={s => { setNote({ ok: true, text: `Saved ${pair(s)}.` }); measured(); }} />}
+    {setup && plan.state && <WeekSetup state={plan.state} onClose={closeSetup} onSaved={plan.setState} />}
+    {guide && <BpGuide week={plan.state?.week ?? null} onClose={closeGuide} onSaved={measured} />}
   </div>;
 }

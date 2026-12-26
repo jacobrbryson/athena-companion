@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { axisOf, bpAverage, changeOf, editRow, isOpen, mergePage, newRow, rangeWords, samePage, seriesOf, sheetOrder, valueWords } from '../src/components/healthRecordMath.ts';
+import { axisOf, bpAverage, changeOf, doctorText, editRow, isOpen, mergePage, newRow, nextWords, rangeWords, samePage, seriesOf, sheetOrder, valueWords } from '../src/components/healthRecordMath.ts';
 
 const sit = (taken_on, readings, taken_time = '08:00') => ({ taken_on, taken_time, readings: readings.map(([systolic, diastolic]) => ({ systolic, diastolic })) });
 const res = (marker, value, over = {}) => ({ marker, printed_name: marker ?? 'Zinc', name: marker ?? 'Zinc', value, comparator: null, unit: 'mg/dL', ref_low: null, ref_high: null, ...over });
@@ -54,4 +54,17 @@ test('a row closes by being fixed, confirmed when it may be, or left out', () =>
   assert.deepEqual([isOpen(soft), isOpen({ ...soft, confirmed: true }), isOpen({ ...must, confirmed: true }), isOpen({ ...must, keep: false }), isOpen(editRow(must, { unit: 'U/L' }))], [true, false, true, false, false]);
   const plain = newRow(), out = newRow({ keep: false });
   assert.deepEqual(sheetOrder([out, plain, must]).map(r => r.id), [must.id, plain.id, out.id]);
+});
+
+test('the week says what is next, and the doctor gets only what was measured', () => {
+  const slot = (date, part, status, systolic = null, diastolic = null) => ({ date, part, status, systolic, diastolic });
+  const week = { starts_on: '2026-12-26', ends_on: '2027-01-01', morning: '07:30', evening: '20:30', today: '2026-12-26', next: slot('2026-12-26', 'evening', 'upcoming') };
+  assert.equal(nextWords(week), 'This evening at 8:30 PM');
+  assert.equal(nextWords({ ...week, next: slot('2026-12-27', 'morning', 'upcoming') }), 'Tomorrow morning at 7:30 AM');
+  assert.equal(nextWords({ ...week, next: slot('2026-12-26', 'morning', 'due') }), 'This morning, now');
+  const one = { systolic: 121, diastolic: 77, pulse: 60, sittings: 1 };
+  const text = doctorText({ ...week, slots: [slot('2026-12-26', 'morning', 'done', 121, 77), slot('2026-12-26', 'evening', 'missed')], report: { overall: one, morning: one, evening: null } });
+  assert.match(text, /^Home blood pressure, Dec 26 to Jan 1, 2027\nAverage: 121\/77 mm Hg, pulse 60 \(1 session\)\nMornings/);
+  assert.match(text, /Sat, Dec 26: 121\/77, -\n/);
+  assert.doesNotMatch(text, /Evenings/);
 });

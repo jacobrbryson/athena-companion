@@ -793,14 +793,15 @@ function NutritionPanel({ food, targets, loading, onOpen, onManage, onChanged }:
   </section>;
 }
 
-export function Modal({ title, eyebrow, onClose, children, wide }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+/** `steady`: a tap outside doesn't close it, for one that's running a timer. */
+export function Modal({ title, eyebrow, onClose, children, wide, steady }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode; wide?: boolean; steady?: boolean }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, [onClose]);
   return <div className="health-modal" role="dialog" aria-modal="true" aria-label={title}>
-    <div className="health-modal-backdrop" onClick={onClose} />
+    <div className="health-modal-backdrop" onClick={steady ? undefined : onClose} />
     <div className={`health-modal-card hp-modal${wide ? ' hp-modal-wide' : ''}`}>
       <header><div><small>{eyebrow}</small><h2>{title}</h2></div><button type="button" className="health-modal-close" aria-label="Close" onClick={onClose}>✕</button></header>
       {children}

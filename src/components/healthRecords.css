@@ -34,6 +34,55 @@
 .hr-more label { margin-top: 10px; }
 .hr-warning { display: flex; gap: 12px; margin: 16px 0; padding: 14px; border: 1px solid #c03554; border-radius: 10px; background: #3d1720; color: #ffe3e6; font-size: 15px; line-height: 1.55; }
 
+/* "Measure for a week" (BpWeek.tsx): the seven days, and the guide. */
+.bpw-grid { display: grid; grid-template-columns: 20px repeat(7, minmax(0, 1fr)); align-items: center; justify-items: center; gap: 10px 4px; max-width: 520px; margin-top: 4px; }
+.bpw-grid small { color: var(--hp-dim); font-size: 12px; }
+.bpw-grid small.on { color: #fff; font-weight: 600; }
+.bpw-grid > span .hp-icon { width: 17px; height: 17px; color: var(--hp-sub); }
+.bpw-mark { display: grid; place-items: center; width: 30px; height: 30px; border: 1.5px solid #29435c; border-radius: 50%; }
+.bpw-mark .hp-icon { width: 15px; height: 15px; stroke-width: 2.6; }
+.bpw-done { border-color: #33e0a1; background: #33e0a1; color: #071222; }
+.bpw-missed { border-color: transparent; color: #58708a; }
+.bpw-due { border-color: #4fb5ff; box-shadow: 0 0 0 4px #4fb5ff2e; }
+.bpw-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-top: 18px; }
+.bpw-next p { font-size: 15px; }
+.bpw-next p small { display: block; color: var(--hp-sub); font-size: 12px; }
+.section-panel .bpw-next .dashboard-chat-cta, .bpw-next .dashboard-chat-cta { width: auto; margin: 0; font-size: 13px; }
+.bpw-next + .hp-empty { margin-top: 12px; }
+.bpw-foot { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; font-size: 13px; }
+.bpw-foot span { color: var(--hp-sub); }
+.bpw-halves { max-width: 420px; margin-top: 16px; }
+.bpw-setup > p:first-child { color: #dcecf6; font-size: 14px; line-height: 1.55; }
+.bpw-setup label { font-size: 13px; }
+.bpw-setup label span { display: flex; align-items: center; gap: 6px; }
+.bpw-setup label .hp-icon { width: 15px; height: 15px; }
+.bpw-setup input { font-size: 17px; }
+.bpw-sum { grid-template-columns: repeat(3, 1fr); margin-top: 16px; }
+.bpw-table { width: 100%; margin: 14px 0 10px; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.bpw-table :is(th, td) { padding: 7px 0; border-top: 1px solid #1d3550; font-weight: 400; text-align: left; }
+.bpw-table thead th { border: 0; color: #a7bdd2; font-size: 12px; }
+.bpw-table small { margin-left: 4px; color: #a7bdd2; font-size: 12px; }
+
+.bpw-guide { display: grid; justify-items: center; gap: 16px; padding-top: 16px; text-align: center; }
+.bpw-guide > p { max-width: 30ch; color: #dcecf6; font-size: 15px; line-height: 1.5; }
+.bpw-guide .hr-warning { margin: 0; text-align: left; }
+.bpw-guide .hr-warning .hp-icon { flex: none; width: 20px; height: 20px; }
+.bpw-guide .dashboard-chat-cta { justify-content: center; width: 100%; min-height: 48px; margin: 0; font-size: 15px; }
+.bpw-guide .hp-link { min-height: 36px; font-size: 14px; }
+.bpw-steps { display: flex; gap: 6px; }
+.bpw-steps li { width: 26px; height: 4px; border-radius: 2px; background: #1d3550; }
+.bpw-steps .on { background: #4fb5ff; }
+.bpw-tips { display: grid; gap: 14px; width: 100%; margin: 4px 0; font-size: 15px; line-height: 1.45; text-align: left; }
+.bpw-tips li { display: grid; grid-template-columns: 24px 1fr; align-items: center; gap: 12px; }
+.bpw-tips .hp-icon { width: 22px; height: 22px; color: #4fb5ff; }
+.bpw-timer { margin: 6px 0; }
+.bpw-timer .hp-ring-label strong { font-size: 44px; font-variant-numeric: tabular-nums; }
+.bpw-reading { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; margin-top: 0; text-align: left; }
+.bpw-reading label { align-content: end; font-size: 12px; }
+.bpw-reading input { width: 100%; padding: 12px 6px; font-size: 24px; text-align: center; }
+.bpw-result strong { display: block; font-size: 46px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bpw-result small { color: #a7bdd2; font-size: 13px; }
+
 .lab-place { display: inline-flex; align-items: center; gap: 4px; color: var(--hp-sub); font-size: 12px; white-space: nowrap; }
 .lab-place .hp-icon { width: 13px; height: 13px; }
 .lab-place-high, .lab-place-low { color: #ffc27a; }
