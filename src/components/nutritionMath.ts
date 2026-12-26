@@ -7,27 +7,37 @@
  */
 export type MacroKey = 'calories' | 'protein_g' | 'carbs_g' | 'fat_g';
 export const MACRO_KEYS: MacroKey[] = ['calories', 'protein_g', 'carbs_g', 'fat_g'];
-export interface Day { date: string; logged: boolean; totals: Record<MacroKey, number> & { water_oz: number }; nutrients?: Record<string, { total: number; known: number; foods: number }> }
+export interface Day { date: string; logged: boolean; totals: Record<MacroKey, number> & { water_oz: number }; nutrients?: Record<string, { total: number; known: number; foods: number; estimated?: number }> }
 
 /** Every number on a food, in the order forms show them. */
 export const FOOD_NUMBERS = ['calories', 'protein_g', 'carbs_g', 'fat_g', 'water_oz', 'sodium_mg', 'fiber_g', 'sugar_g', 'sat_fat_g', 'potassium_mg', 'caffeine_mg', 'alcohol_g'] as const;
 export type FoodNumber = typeof FOOD_NUMBERS[number];
-type Numbers = Partial<Record<FoodNumber, number | null>> & { micros?: Record<string, number> | null };
+type Numbers = Partial<Record<FoodNumber, number | null>> & { micros?: Record<string, number> | null; estimated?: string[] | null };
 /** A food's numbers times `k` (three servings, or 163 g of a per-100 g food). Unknown stays unknown. */
 export function scaleFood(food: Numbers, k: number) {
   const one = (v: number) => Math.round(v * k * 10) / 10;
   return {
     ...Object.fromEntries(FOOD_NUMBERS.map(f => [f, food[f] == null ? null : f === 'calories' ? Math.round(food[f]! * k) : one(food[f]!)])) as Record<FoodNumber, number | null>,
     micros: food.micros ? Object.fromEntries(Object.entries(food.micros).map(([key, v]) => [key, one(v)])) as Record<string, number> : null,
+    estimated: food.estimated?.length ? food.estimated : null,
   };
 }
 
-/** Most of a day's food must have a number before the day says anything about sodium or fiber. */
+/** The nutrients shown beside the macros. `limit`: a target to stay under, not to reach. */
+export const NUTRIENTS = [
+  { key: 'fiber_g', name: 'Fiber', unit: 'g', limit: false },
+  { key: 'sat_fat_g', name: 'Saturated fat', unit: 'g', limit: true },
+  { key: 'sodium_mg', name: 'Sodium', unit: 'mg', limit: true },
+] as const;
+/** 6% of calories, at 9 kcal a gram: the American Heart Association's limit for lowering LDL. */
+export const satFatLimit = (calories: number | null | undefined) => (calories ? Math.round((calories * 0.06) / 9) : null);
+
+/** Most of a day's food must have a number before the day says anything about sodium, fiber or saturated fat. */
 const KNOWN_SHARE = 0.75;
 /** The average a day over the days (already full days) whose foods mostly had a number. */
-export function nutrientAverage(days: Day[], key: string): { average: number | null; days: number; of: number } {
+export function nutrientAverage(days: Day[], key: string): { average: number | null; days: number; of: number; estimated: boolean } {
   const known = days.flatMap(d => { const n = d.nutrients?.[key]; return n && n.known >= n.foods * KNOWN_SHARE ? [n] : []; });
-  return { average: known.length ? known.reduce((n, d) => n + d.total, 0) / known.length : null, days: known.length, of: days.length };
+  return { average: known.length ? known.reduce((n, d) => n + d.total, 0) / known.length : null, days: known.length, of: days.length, estimated: known.some(d => !!d.estimated) };
 }
 export type Goals = Partial<Record<MacroKey | 'water_oz', number | null>> | null;
 
@@ -60,10 +70,23 @@ const NAME: Record<MacroKey, string> = { calories: 'Calories', protein_g: 'Prote
 const IDEAS: Partial<Record<MacroKey, string>> = {
   protein_g: 'Ideas: Greek yogurt, eggs, chicken.', carbs_g: 'Ideas: oats, rice, fruit.', fat_g: 'Ideas: nuts, avocado, olive oil.',
 };
-/** Counts over the same full days, the ones worth acting on first. */
-export function insightsOf(score: Score, missed: number): Insight[] {
-  if (!score.days) return [];
+/** Fiber and saturated fat against their targets: the two foods can do most about for LDL. */
+function heartInsights(days: Day[], goals: { fiber_g?: number | null; sat_fat_g?: number | null } | null) {
   const gaps: Insight[] = [], good: Insight[] = [];
+  const fiber = nutrientAverage(days, 'fiber_g'), sat = nutrientAverage(days, 'sat_fat_g');
+  const about = (a: { average: number | null; estimated: boolean }) => `${a.estimated ? 'about ' : ''}${Math.round(a.average!)} g`;
+  if (goals?.fiber_g && fiber.average != null) (fiber.average >= goals.fiber_g * 0.9 ? good : gaps).push(fiber.average >= goals.fiber_g * 0.9
+    ? { icon: 'check', tone: 'green', title: 'Fiber on track', detail: `You average ${about(fiber)} a day, against a goal of ${goals.fiber_g} g.` }
+    : { icon: 'bowl', tone: 'amber', title: 'More fiber', detail: `You average ${about(fiber)} a day; your goal is ${goals.fiber_g} g. Ideas: oats, beans, berries.` });
+  if (goals?.sat_fat_g && sat.average != null) (sat.average <= goals.sat_fat_g ? good : gaps).push(sat.average <= goals.sat_fat_g
+    ? { icon: 'check', tone: 'green', title: 'Saturated fat under your limit', detail: `You average ${about(sat)} a day, under your ${goals.sat_fat_g} g limit.` }
+    : { icon: 'up', tone: 'amber', title: 'Saturated fat over your limit', detail: `You average ${about(sat)} a day; your limit is ${goals.sat_fat_g} g. Swaps: olive oil for butter, chicken or fish for sausage and ribs.` });
+  return { gaps, good };
+}
+/** Counts over the same full days, the ones worth acting on first. `days` and `goals` add fiber and saturated fat. */
+export function insightsOf(score: Score, missed: number, days: Day[] = [], goals: Parameters<typeof heartInsights>[1] = null): Insight[] {
+  if (!score.days) return [];
+  const { gaps, good } = heartInsights(days, goals);
   for (const m of score.macros) {
     if (!m.target || m.average == null) continue;
     const name = NAME[m.key];

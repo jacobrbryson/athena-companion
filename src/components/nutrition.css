@@ -132,7 +132,7 @@
 .nut-month strong i { font-size: 14px; font-style: normal; font-weight: 400; }
 .nut-streak small, .nut-month small { color: var(--hp-sub); font-size: 12px; }
 .nut-month { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.nut-averages { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #1d3f57; }
+.nut-averages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #1d3f57; }
 .nut-averages li + li { padding-left: 14px; border-left: 1px solid #1d3f57; }
 .nut-averages span, .nut-averages small { display: block; color: var(--hp-sub); font-size: 12px; }
 .nut-averages strong { display: block; font-size: 16px; font-weight: 600; }

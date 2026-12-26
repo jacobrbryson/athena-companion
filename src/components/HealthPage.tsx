@@ -6,10 +6,11 @@ import { PageHeader } from './PageHeader';
 import { downscale } from './photoStore';
 import { Ecg, useLiveHeartRate } from './Ecg';
 import { createPortal } from 'react-dom';
-import { FOOD_NUMBERS, scaleFood, type FoodNumber } from './nutritionMath';
+import { FOOD_NUMBERS, scaleFood, type FoodNumber, NUTRIENTS, satFatLimit } from './nutritionMath';
 import { SymptomsCard } from './SymptomParts';
 import { BloodPressureCard } from './BloodPressure';
 import { LabsCard } from './Labs';
+import { PreventionCard } from './Prevention';
 import './health.css';
 // The Today's Food sidebar wears the Family editor's drawer shell (fme-*).
 import './familyEditor.css';
@@ -56,6 +57,7 @@ interface Props {
   onBloodPressure: () => void;
   /** Opens the Labs page (/health/labs). */
   onLabs: () => void;
+  onPrevention: () => void;
   /** Opens the Nutrition page (/health/nutrition). */
   onNutrition: () => void;
 }
@@ -318,7 +320,7 @@ function takeOf(readiness: HealthReadiness | null, program: TrainingProgram | nu
 // ---------------------------------------------------------------------------
 // The page
 // ---------------------------------------------------------------------------
-export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, whoopNote, wearable, bodyNote, weightPlan, onAsk, onWorkouts, onNutrition, onSymptoms, onBloodPressure, onLabs }: Props) {
+export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, whoopNote, wearable, bodyNote, weightPlan, onAsk, onWorkouts, onNutrition, onSymptoms, onBloodPressure, onLabs, onPrevention }: Props) {
   const healthPlanApi = useHealthPlanApi();
   const [plan, setPlan] = useState<HealthPlan | null>(null);
   const [planError, setPlanError] = useState('');
@@ -418,6 +420,7 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
         <SymptomsCard onHistory={onSymptoms} />
         <BloodPressureCard onHistory={onBloodPressure} />
         <LabsCard onHistory={onLabs} />
+        <PreventionCard onOpen={onPrevention} />
       </div>
       <div className="hp-stack">
         <ProgramWeek program={program} loading={!plan && !planError} onEdit={() => setEditing('program')} onMarked={p => setPlan(prev => prev && { ...prev, program: p })} onAsk={onAsk} onViewAll={onWorkouts} />
@@ -543,8 +546,7 @@ export function MacroChips({ values, round }: { values: Partial<Record<(typeof M
 /** A food whose servings are being chosen. */
 type Picked = { food: NutritionFavorite; favorite?: boolean; usda?: UsdaFood };
 
-const NUTRIENT_LABELS = [['sodium_mg', 'Sodium', 'mg'], ['fiber_g', 'Fiber', 'g']] as const;
-export const nutrientsOf = (f: FoodNutrients): FoodNutrients => ({ fiber_g: f.fiber_g, sugar_g: f.sugar_g, sat_fat_g: f.sat_fat_g, sodium_mg: f.sodium_mg, potassium_mg: f.potassium_mg, caffeine_mg: f.caffeine_mg, alcohol_g: f.alcohol_g, micros: f.micros });
+export const nutrientsOf = (f: FoodNutrients): FoodNutrients => ({ fiber_g: f.fiber_g, sugar_g: f.sugar_g, sat_fat_g: f.sat_fat_g, sodium_mg: f.sodium_mg, potassium_mg: f.potassium_mg, caffeine_mg: f.caffeine_mg, alcohol_g: f.alcohol_g, micros: f.micros, estimated: f.estimated });
 const usdaName = (f: UsdaFood) => (f.brand && !f.label.toLowerCase().includes(f.brand.toLowerCase()) ? `${f.brand} ${f.label}` : f.label).slice(0, 120);
 const portionName = (p: UsdaFood['portions'][number], unit: string) => (p.name === `${p.amount} ${unit}` ? p.name : `${p.name} (${p.amount} ${unit})`);
 const hasWords = (label: string, words: string[]) => { const l = label.toLowerCase(); return words.every(w => l.includes(w)); };
@@ -580,8 +582,8 @@ function PortionStep({ pick, onBack, onLog }: { pick: Picked; onBack: () => void
         : <div><small>Serving size</small><p>{serving || '1 serving'}</p></div>}
       <div><small>Servings</small><ServingsInput value={count} onChange={setCount} /></div>
     </div>
-    <dl>{([['Calories', numbers.calories, ''], ['Protein', numbers.protein_g, ' g'], ['Carbs', numbers.carbs_g, ' g'], ['Fat', numbers.fat_g, ' g'], ['Sodium', numbers.sodium_mg, ' mg'], ['Fiber', numbers.fiber_g, ' g']] as const)
-      .map(([name, v, unit]) => <div key={name}><dt>{name}</dt><dd>{v == null || !servings ? '—' : `${v.toLocaleString()}${unit}`}</dd></div>)}</dl>
+    <dl>{([['Calories', numbers.calories, ''], ['Protein', numbers.protein_g, ' g'], ['Carbs', numbers.carbs_g, ' g'], ['Fat', numbers.fat_g, ' g'], ['Fiber', numbers.fiber_g, ' g', 'fiber_g'], ['Saturated fat', numbers.sat_fat_g, ' g', 'sat_fat_g'], ['Sodium', numbers.sodium_mg, ' mg']] as const)
+      .map(([name, v, unit, key]) => <div key={name}><dt>{name}</dt><dd>{v == null || !servings ? '—' : `${key && numbers.estimated?.includes(key) ? '≈ ' : ''}${v.toLocaleString()}${unit}`}</dd></div>)}</dl>
     <div className="hp-lf-go"><button type="button" className="hp-link" onClick={onBack}>Back</button><button type="submit" disabled={!servings}>Log it <span>↗</span></button></div>
   </form>;
 }
@@ -727,15 +729,15 @@ export const recentEntry = (f: NutritionFavorite): EntryDraft => ({
   label: f.label, serving: f.serving, calories: f.calories, protein_g: f.protein_g, carbs_g: f.carbs_g, fat_g: f.fat_g, water_oz: f.water_oz, barcode: f.barcode, source: 'manual', ...nutrientsOf(f),
 });
 
-/** Sodium and fiber for a day, and how much of the day's food they cover. Nothing on a server that doesn't keep them. */
-export function SodiumFiber({ sums, targets }: { sums: NutrientSums | undefined; targets: NutritionTargets | null }) {
+/** Fiber, saturated fat and sodium for a day, and how much of the day's food they cover. "≈": some of it is estimated. Nothing on a server that doesn't keep them. */
+export function DayNutrients({ sums, targets }: { sums: NutrientSums | undefined; targets: NutritionTargets | null }) {
   if (!sums) return null;
-  return <ul className="hp-nutrients">{NUTRIENT_LABELS.map(([key, name, unit]) => {
+  return <ul className="hp-nutrients">{NUTRIENTS.map(({ key, name, unit, limit }) => {
     const n = sums[key];
     const target = targets?.[key];
-    const over = key === 'sodium_mg' && !!n && !!target && n.total > target;
-    return <li key={key}><span>{name}</span><b className={over ? 'hp-over' : undefined}>{n ? Math.round(n.total).toLocaleString() : '—'}{target ? ` / ${Math.round(target).toLocaleString()}` : ''} {unit}</b>
-      <small>{!n ? 'Not known yet' : n.known < n.foods ? `Known for ${n.known} of ${n.foods} foods` : over ? 'Over your limit' : 'Known for every food'}</small></li>;
+    const over = limit && !!n && !!target && n.total > target;
+    return <li key={key}><span>{name}</span><b className={over ? 'hp-over' : undefined}>{n ? `${n.estimated ? '≈ ' : ''}${Math.round(n.total).toLocaleString()}` : '—'}{target ? ` / ${Math.round(target).toLocaleString()}` : ''} {unit}</b>
+      <small>{!n ? 'Not known yet' : n.known < n.foods ? `Known for ${n.known} of ${n.foods} foods` : over ? 'Over your limit' : n.estimated ? 'Includes estimates' : 'Known for every food'}</small></li>;
   })}</ul>;
 }
 
@@ -811,18 +813,20 @@ export function Modal({ title, eyebrow, onClose, children, wide, steady }: { tit
 
 const numOrNull = (s: string) => (s.trim() === '' ? null : Number(s));
 /** A food form. Its numbers are for one serving, as on a label; `portions` is how many were eaten. */
-export type FoodDraft = Record<'label' | 'serving' | 'portions' | FoodNumber, string>;
+export type FoodDraft = Record<'label' | 'serving' | 'portions' | FoodNumber, string> & { /** Athena’s estimates as the form first showed them: one still unchanged is still an estimate. */ estimates?: Partial<Record<FoodNumber, string>> };
+const isEstimate = (d: FoodDraft, k: FoodNumber) => !!d[k] && d.estimates?.[k] === d[k];
 export const FOOD_BLANK: FoodDraft = { label: '', serving: '', portions: '1', calories: '', protein_g: '', carbs_g: '', fat_g: '', water_oz: '', sodium_mg: '', fiber_g: '', sugar_g: '', sat_fat_g: '', potassium_mg: '', caffeine_mg: '', alcohol_g: '' };
 export const draftOf = (e: NutritionFavorite | NutritionEntry): FoodDraft => {
   const portions = ('portions' in e && e.portions) || 1;
   // Two decimals, so a third of something still multiplies back to the whole.
   const each = (v: number | null | undefined) => (v == null ? '' : String(Math.round((v / portions) * 100) / 100));
-  return { label: e.label, serving: e.serving || '', portions: String(portions), ...Object.fromEntries(FOOD_NUMBERS.map(k => [k, each(e[k])])) as Record<FoodNumber, string> };
+  const numbers = Object.fromEntries(FOOD_NUMBERS.map(k => [k, each(e[k])])) as Record<FoodNumber, string>;
+  return { label: e.label, serving: e.serving || '', portions: String(portions), ...numbers, estimates: Object.fromEntries(FOOD_NUMBERS.filter(k => e.estimated?.includes(k)).map(k => [k, numbers[k]])) };
 };
 export const foodOfDraft = (d: FoodDraft) => {
   const portions = validServings(d.portions) ?? 1;
   // The vitamins and minerals aren't on the form, so they're left out: the server keeps the ones it has.
-  const { micros: _, ...numbers } = scaleFood(Object.fromEntries(FOOD_NUMBERS.map(k => [k, numOrNull(d[k])])), portions);
+  const { micros: _, ...numbers } = scaleFood({ ...Object.fromEntries(FOOD_NUMBERS.map(k => [k, numOrNull(d[k])])), estimated: FOOD_NUMBERS.filter(k => isEstimate(d, k)) }, portions);
   return { label: d.label, serving: d.serving.trim() || null, portions, ...numbers };
 };
 const SOURCE_TAG: Partial<Record<EntrySource, string>> = { photo: 'Photo estimate', barcode: 'Barcode', favorite: 'Favorite', described: 'Told Athena', usda: 'USDA' };
@@ -832,6 +836,7 @@ export function FoodFields({ draft, setDraft, servings }: { draft: FoodDraft; se
   const count = validServings(draft.portions);
   const total = count && count !== 1 ? foodOfDraft(draft).calories : null;
   const set = (k: keyof FoodDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft(d => ({ ...d, [k]: e.target.value }));
+  const guess = (k: FoodNumber) => isEstimate(draft, k) && <em className="hp-guess" title="Athena’s estimate; type over it to correct it">est.</em>;
   return <>
     <label className="hp-span">What was it<input value={draft.label} onChange={set('label')} placeholder="Chicken rice bowl" maxLength={120} /></label>
     <label className={servings ? undefined : 'hp-span'}>Serving<input value={draft.serving} onChange={set('serving')} placeholder="1 bowl" maxLength={60} /></label>
@@ -841,12 +846,12 @@ export function FoodFields({ draft, setDraft, servings }: { draft: FoodDraft; se
     <label>Protein g<input inputMode="decimal" value={draft.protein_g} onChange={set('protein_g')} /></label>
     <label>Carbs g<input inputMode="decimal" value={draft.carbs_g} onChange={set('carbs_g')} /></label>
     <label>Fat g<input inputMode="decimal" value={draft.fat_g} onChange={set('fat_g')} /></label>
+    <label><span>Fiber g {guess('fiber_g')}</span><input inputMode="decimal" value={draft.fiber_g} onChange={set('fiber_g')} /></label>
+    <label><span>Saturated fat g {guess('sat_fat_g')}</span><input inputMode="decimal" value={draft.sat_fat_g} onChange={set('sat_fat_g')} /></label>
     <label>Sodium mg<input inputMode="decimal" value={draft.sodium_mg} onChange={set('sodium_mg')} /></label>
-    <label>Fiber g<input inputMode="decimal" value={draft.fiber_g} onChange={set('fiber_g')} /></label>
     <label>Water oz<input inputMode="decimal" value={draft.water_oz} onChange={set('water_oz')} /></label>
     <details className="hp-span hp-more-nutrients"><summary>More nutrients</summary><div>
       <label>Sugar g<input inputMode="decimal" value={draft.sugar_g} onChange={set('sugar_g')} /></label>
-      <label>Saturated fat g<input inputMode="decimal" value={draft.sat_fat_g} onChange={set('sat_fat_g')} /></label>
       <label>Potassium mg<input inputMode="decimal" value={draft.potassium_mg} onChange={set('potassium_mg')} /></label>
       <label>Caffeine mg<input inputMode="decimal" value={draft.caffeine_mg} onChange={set('caffeine_mg')} /></label>
       <label>Alcohol g<input inputMode="decimal" value={draft.alcohol_g} onChange={set('alcohol_g')} /></label>
@@ -972,7 +977,7 @@ function FoodLog({ food, targets, open, date: startOn, inline, onClose, onChange
       </MacroRings>
       <ul>{macros.map(m => <li key={m.key}><i style={{ background: m.color }} /><span>{m.label}</span><b>{m.text}</b></li>)}</ul>
     </section>
-    {entries.length > 0 && <SodiumFiber sums={shown?.nutrients} targets={targets} />}
+    {entries.length > 0 && <DayNutrients sums={shown?.nutrients} targets={targets} />}
     {!editing && !adding && <LogFoodMenu down buttonClass="hp-add-food" label={isToday ? 'Add Food' : `Add Food for ${noon(date).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric' })}`} busy={busy === 'favorite' ? 'Logging…' : logging} disabled={loadingDay || !!busy}
       favorites={food?.favorites || []} onFavorite={(uuid, n) => void run('favorite', () => healthPlanApi.logFavorite(uuid, date, n), 'Couldn’t log that.')}
       recent={food?.recent || []} onEntry={d => void run('favorite', () => healthPlanApi.addEntry({ ...d, eaten_on: date }), 'Couldn’t log that.')}
@@ -1046,8 +1051,9 @@ export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | 
   const str = (v: number | null | undefined, f = (x: number) => String(x)) => (v == null ? '' : f(v));
   const [draft, setDraft] = useState({
     calories: str(targets?.calories), protein_g: str(targets?.protein_g), carbs_g: str(targets?.carbs_g), fat_g: str(targets?.fat_g),
-    water_oz: str(targets?.water_oz), sleep_hours: str(targets?.sleep_hours), sodium_mg: str(targets?.sodium_mg), fiber_g: str(targets?.fiber_g),
+    water_oz: str(targets?.water_oz), sleep_hours: str(targets?.sleep_hours), sodium_mg: str(targets?.sodium_mg), fiber_g: str(targets?.fiber_g), sat_fat_g: str(targets?.sat_fat_g),
   });
+  const suggested = satFatLimit(numOrNull(draft.calories));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof draft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft(d => ({ ...d, [k]: e.target.value }));
@@ -1058,7 +1064,7 @@ export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | 
       onSaved((await healthPlanApi.saveTargets({
         calories: numOrNull(draft.calories), protein_g: numOrNull(draft.protein_g), carbs_g: numOrNull(draft.carbs_g), fat_g: numOrNull(draft.fat_g),
         water_oz: numOrNull(draft.water_oz), sleep_hours: numOrNull(draft.sleep_hours),
-        sodium_mg: numOrNull(draft.sodium_mg), fiber_g: numOrNull(draft.fiber_g),
+        sodium_mg: numOrNull(draft.sodium_mg), fiber_g: numOrNull(draft.fiber_g), sat_fat_g: numOrNull(draft.sat_fat_g),
       })).targets);
       setBusy(false);
     } catch (err) { setError((err as Error).message || 'Couldn’t save those.'); setBusy(false); }
@@ -1069,9 +1075,11 @@ export function TargetsForm({ targets, onSaved }: { targets: NutritionTargets | 
       <label>Protein g<input inputMode="numeric" value={draft.protein_g} onChange={set('protein_g')} /></label>
       <label>Carbs g<input inputMode="numeric" value={draft.carbs_g} onChange={set('carbs_g')} /></label>
       <label>Fat g<input inputMode="numeric" value={draft.fat_g} onChange={set('fat_g')} /></label>
-      <label>Water oz<input inputMode="numeric" value={draft.water_oz} onChange={set('water_oz')} /></label>
-      <label>Sodium mg (limit)<input inputMode="numeric" value={draft.sodium_mg} onChange={set('sodium_mg')} /></label>
       <label>Fiber g<input inputMode="numeric" value={draft.fiber_g} onChange={set('fiber_g')} /></label>
+      <label>Saturated fat g (limit)<input inputMode="numeric" value={draft.sat_fat_g} onChange={set('sat_fat_g')} /></label>
+      {!draft.sat_fat_g && suggested && <p className="hp-span hp-each">To lower LDL cholesterol, the American Heart Association suggests at most 6% of calories from saturated fat: about {suggested} g for you. <button type="button" className="hp-link" onClick={() => setDraft(d => ({ ...d, sat_fat_g: String(suggested) }))}>Use {suggested} g</button></p>}
+      <label>Sodium mg (limit)<input inputMode="numeric" value={draft.sodium_mg} onChange={set('sodium_mg')} /></label>
+      <label>Water oz<input inputMode="numeric" value={draft.water_oz} onChange={set('water_oz')} /></label>
       <label>Sleep hours<input inputMode="decimal" value={draft.sleep_hours} onChange={set('sleep_hours')} /></label>
       <p className="health-modal-hint hp-span">Leave any blank to have no target for it. Weight, body fat and lean mass goals are under Progress on the Health page → Edit targets.</p>
       {error && <p className="hp-error hp-span" role="status">{error}</p>}

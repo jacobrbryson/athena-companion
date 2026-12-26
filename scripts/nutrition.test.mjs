@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { axisOf, fullDays, insightsOf, nutrientAverage, onTarget, scaleFood, scoreOf, takeLines } from '../src/components/nutritionMath.ts';
+import { axisOf, fullDays, insightsOf, nutrientAverage, onTarget, satFatLimit, scaleFood, scoreOf, takeLines } from '../src/components/nutritionMath.ts';
 
 const day = (date, calories, protein_g, carbs_g, fat_g, logged = true) => ({ date, logged, totals: { calories, protein_g, carbs_g, fat_g, water_oz: 0 } });
 const goals = { calories: 2400, protein_g: 150, carbs_g: 300, fat_g: 70 };
@@ -45,8 +45,25 @@ test('servings multiply what is known and leave the rest unknown', () => {
 
 test('the sodium average skips days whose foods mostly had no number', () => {
   const on = (date, total, known, foods) => ({ ...day(date, 2000, 1, 1, 1), nutrients: total == null ? {} : { sodium_mg: { total, known, foods } } });
-  assert.deepEqual(nutrientAverage([on('a', 2000, 4, 4), on('b', 3000, 3, 4), on('c', 200, 1, 4), on('d', null)], 'sodium_mg'), { average: 2500, days: 2, of: 4 });
+  assert.deepEqual(nutrientAverage([on('a', 2000, 4, 4), on('b', 3000, 3, 4), on('c', 200, 1, 4), on('d', null)], 'sodium_mg'), { average: 2500, days: 2, of: 4, estimated: false });
   assert.equal(nutrientAverage([day('a', 1, 1, 1, 1)], 'fiber_g').average, null);
+});
+
+test('fiber and saturated fat only speak against a target, and say when they are estimates', () => {
+  const on = (date, fiber, sat) => ({ ...day(date, 2400, 150, 300, 70), nutrients: { fiber_g: { total: fiber, known: 2, foods: 2, estimated: 1 }, sat_fat_g: { total: sat, known: 2, foods: 2 } } });
+  const days = [on('a', 20, 25), on('b', 24, 31)], score = scoreOf(days, goals);
+  assert.deepEqual(insightsOf(score, 0, days, { fiber_g: 40, sat_fat_g: 17 }).slice(0, 2).map(i => i.title), ['More fiber', 'Saturated fat over your limit']);
+  assert.match(insightsOf(score, 0, days, { fiber_g: 40 })[0].detail, /about 22 g a day/);
+  assert.ok(!insightsOf(score, 0, days, goals).some(i => /fiber|saturated/i.test(i.title)));
+  assert.ok(insightsOf(score, 0, days, { sat_fat_g: 28 }).some(i => i.title === 'Saturated fat under your limit'));
+  assert.equal(satFatLimit(2550), 17);
+  assert.equal(satFatLimit(null), null);
+});
+
+test('scaling a food keeps which numbers are estimates', () => {
+  const f = scaleFood({ calories: 100, fiber_g: 2, estimated: ['fiber_g'] }, 3);
+  assert.equal(f.fiber_g, 6);
+  assert.deepEqual(f.estimated, ['fiber_g']);
 });
 
 test('the axis is round and always covers the tallest bar', () => {

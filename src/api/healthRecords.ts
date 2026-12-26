@@ -83,3 +83,31 @@ export const labsApi = {
   remove: (uuid: string) => api.del<{ ok: true }>(one(uuid)),
   restore: (uuid: string) => api.post<{ ok: true }>(`${one(uuid)}/restore`),
 };
+
+/** The prevention checklist (core_api services/prevention.js). Every call answers with the whole list. */
+export type PreventionScreenings = 'men' | 'women' | 'both';
+export type PreventionGroup = 'todo' | 'ask' | 'done' | 'later' | 'off';
+export interface PreventionItem {
+  id: string; kind: 'vaccine' | 'screening'; group: PreventionGroup; name: string; when: string; by: string; why: string;
+  /** Having had it is enough; there's no next one. */
+  once: boolean;
+  /** Which test it was, when that sets the next date. */
+  choices: { id: string; name: string }[] | null;
+  had: boolean; done_on: string | null; due_on: string | null; overdue?: boolean;
+  /** The date came from their own blood pressure readings or labs. */
+  from_records: boolean;
+  from_age?: number; from_year?: number;
+}
+export interface PreventionList {
+  today: string; needs_setup: boolean; items: PreventionItem[];
+  setup: { screenings: PreventionScreenings | null; birth_year: number | null; knows_birthday: boolean };
+}
+export type PreventionSave = { status: 'done'; done_on: string | null; choice?: string | null } | { status: 'not_for_me' };
+const prevention = '/api/v1/dashboard/health/prevention';
+const preventionItem = (id: string) => `${prevention}/items/${encodeURIComponent(id)}`;
+export const preventionApi = {
+  list: () => api.get<PreventionList>(`${prevention}?today=${localDay()}`),
+  setup: (screenings: PreventionScreenings, birth_year: number | null) => api.put<PreventionList>(`${prevention}/setup`, { screenings, birth_year, today: localDay() }),
+  save: (id: string, body: PreventionSave) => api.put<PreventionList>(preventionItem(id), { ...body, today: localDay() }),
+  clear: (id: string) => api.del<PreventionList>(`${preventionItem(id)}?today=${localDay()}`),
+};

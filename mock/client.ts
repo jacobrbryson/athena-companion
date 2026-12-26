@@ -9,6 +9,7 @@
 
 import type { SymptomEntry } from '../src/api/symptoms';
 import { mockHealthRecords } from './healthRecords';
+import { mockPrevention } from './prevention';
 import { mockTrading } from './trading';
 import { mockModelLab, mockOutage } from './modelLab';
 import type { NewsSource } from '../src/api/dashboard';
@@ -1081,7 +1082,7 @@ function mockWorkouts() {
 /** The Health page's plan (training program + nutrition), seeded to week 2 of a hypertrophy block. */
 type MockPlanSession = { uuid: string; weekday: number; kind: string; title: string; focus: string | null; detail: string | null; exercises: string[] };
 /** Sodium and fiber stand in for every nutrient beyond the macros. */
-type MockNutrients = { sodium_mg?: number | null; fiber_g?: number | null; portions?: number };
+type MockNutrients = { sodium_mg?: number | null; fiber_g?: number | null; sat_fat_g?: number | null; estimated?: string[] | null; portions?: number };
 type MockPlanState = {
   program: { uuid: string; name: string; goal: string | null; starts_on: string; weeks: number; sessions: MockPlanSession[] } | null;
   marks: Record<string, string>;
@@ -1156,11 +1157,11 @@ function mockPlanState(): MockPlanState {
     marks: { [`ses-0:${planMonday(today)}`]: 'done' },
     targets: { calories: 2900, protein_g: 185, carbs_g: 350, fat_g: 80, water_oz: 100, sodium_mg: 2300, fiber_g: 35, sleep_hours: 8.5, target_weight_kg: 79, start_weight_kg: 84, target_body_fat_percent: 14, start_body_fat_percent: 17, target_lean_mass_kg: 70, start_lean_mass_kg: 68 },
     entries: [
-      { uuid: 'food-1', eaten_on: today, label: 'Eggs, oats and berries', calories: 640, protein_g: 42, carbs_g: 78, fat_g: 20, water_oz: 16, sodium_mg: 380, fiber_g: 11, created_at: at(7) },
-      { uuid: 'food-2', eaten_on: today, label: 'Chicken rice bowl', calories: 780, protein_g: 56, carbs_g: 96, fat_g: 24, water_oz: 24, sodium_mg: 980, fiber_g: 6, created_at: at(12) },
-      { uuid: 'food-3', eaten_on: today, label: 'Protein shake', calories: 320, protein_g: 50, carbs_g: 30, fat_g: 6, water_oz: 12, sodium_mg: 240, fiber_g: 2, created_at: at(15) },
+      { uuid: 'food-1', eaten_on: today, label: 'Eggs, oats and berries', calories: 640, protein_g: 42, carbs_g: 78, fat_g: 20, water_oz: 16, sodium_mg: 380, fiber_g: 11, sat_fat_g: 5, estimated: ['fiber_g', 'sat_fat_g'], created_at: at(7) },
+      { uuid: 'food-2', eaten_on: today, label: 'Chicken rice bowl', calories: 780, protein_g: 56, carbs_g: 96, fat_g: 24, water_oz: 24, sodium_mg: 980, fiber_g: 6, sat_fat_g: 7, estimated: ['sat_fat_g'], created_at: at(12) },
+      { uuid: 'food-3', eaten_on: today, label: 'Protein shake', calories: 320, protein_g: 50, carbs_g: 30, fat_g: 6, water_oz: 12, sodium_mg: 240, fiber_g: 2, sat_fat_g: 2, created_at: at(15) },
       { uuid: 'food-4', eaten_on: today, label: 'Bagel and peanut butter', calories: 600, protein_g: 20, carbs_g: 106, fat_g: 22, water_oz: null, created_at: at(17) },
-      ...[1, 2, 3, 4, 5, 6].map(d => ({ uuid: `food-past-${d}`, eaten_on: planAdd(today, -d), label: 'Logged day', calories: 2500 + ((d * 173) % 500), protein_g: 160 + ((d * 7) % 30), carbs_g: 300 + ((d * 19) % 60), fat_g: 70 + ((d * 5) % 15), water_oz: 80 + ((d * 9) % 30), ...(d % 4 ? { sodium_mg: 2000 + ((d * 211) % 900), fiber_g: 22 + ((d * 5) % 14) } : {}), created_at: new Date(Date.now() - d * DAY).toISOString() })),
+      ...[1, 2, 3, 4, 5, 6].map(d => ({ uuid: `food-past-${d}`, eaten_on: planAdd(today, -d), label: 'Logged day', calories: 2500 + ((d * 173) % 500), protein_g: 160 + ((d * 7) % 30), carbs_g: 300 + ((d * 19) % 60), fat_g: 70 + ((d * 5) % 15), water_oz: 80 + ((d * 9) % 30), ...(d % 4 ? { sodium_mg: 2000 + ((d * 211) % 900), fiber_g: 22 + ((d * 5) % 14), sat_fat_g: 16 + ((d * 7) % 12), estimated: ['fiber_g', 'sat_fat_g'] } : {}), created_at: new Date(Date.now() - d * DAY).toISOString() })),
     ],
   };
 }
@@ -1186,13 +1187,13 @@ function mockProgram(state: MockPlanState, today: string) {
 /** A row as the one serving it came from. */
 const mockServing = (e: any) => {
   const each = (v: number | null | undefined) => (v == null ? null : Math.round((v / (e.portions || 1)) * 10) / 10);
-  return { uuid: e.uuid, label: e.label, calories: each(e.calories), protein_g: each(e.protein_g), carbs_g: each(e.carbs_g), fat_g: each(e.fat_g), water_oz: each(e.water_oz), sodium_mg: each(e.sodium_mg), fiber_g: each(e.fiber_g), serving: e.serving || null, barcode: e.barcode || null };
+  return { uuid: e.uuid, label: e.label, calories: each(e.calories), protein_g: each(e.protein_g), carbs_g: each(e.carbs_g), fat_g: each(e.fat_g), water_oz: each(e.water_oz), sodium_mg: each(e.sodium_mg), fiber_g: each(e.fiber_g), sat_fat_g: each(e.sat_fat_g), estimated: e.estimated || null, serving: e.serving || null, barcode: e.barcode || null };
 };
 function mockNutrients(rows: MockPlanState['entries']) {
   const foods = rows.filter(e => e.calories != null);
-  return Object.fromEntries((['sodium_mg', 'fiber_g'] as const).flatMap(k => {
+  return Object.fromEntries((['sodium_mg', 'fiber_g', 'sat_fat_g'] as const).flatMap(k => {
     const known = foods.filter(e => e[k] != null);
-    return known.length ? [[k, { total: known.reduce((n, e) => n + e[k]!, 0), known: known.length, foods: foods.length }]] : [];
+    return known.length ? [[k, { total: known.reduce((n, e) => n + e[k]!, 0), known: known.length, foods: foods.length, estimated: known.filter(e => e.estimated?.includes(k)).length }]] : [];
   }));
 }
 function mockNutrition(state: MockPlanState, today: string) {
@@ -1659,6 +1660,7 @@ async function route(method: string, path: string, body?: any): Promise<any> {
         sentence: `You logged about 2,180 calories a day while your weight fell about 0.5 lb a week, so about 2,450 would hold it (30 days, 26 weigh-ins). After your lightest days (under about 1,900 calories), ${onFitbit ? 'overnight HRV averaged 41 ms, 5 ms' : 'recovery averaged 58%, 8 points'} lower than after your other days (10 vs. 21 nights). Only as good as the log, and a pattern rather than proof of cause.` },
     ] };
   }
+  if (p.startsWith('/api/v1/dashboard/health/prevention')) return mockPrevention(p, method, body, planDay(new Date()), fail);
   if (p.startsWith('/api/v1/dashboard/health/blood-pressure') || p.startsWith('/api/v1/dashboard/health/labs')) return mockHealthRecords(p, method, body, planDay(new Date()), fail);
   if (p.startsWith('/api/v1/dashboard/health/symptoms')) {
     const entries = mockSymptoms();
@@ -1737,7 +1739,7 @@ async function route(method: string, path: string, body?: any): Promise<any> {
       return { program: mockProgram(state, today) };
     }
     if (p === '/api/v1/dashboard/health/targets') { state.targets = { ...state.targets, ...body }; savePlan(state); return { targets: state.targets }; }
-    const food = (b: any) => ({ label: b.label || 'Water', calories: b.calories ?? null, protein_g: b.protein_g ?? null, carbs_g: b.carbs_g ?? null, fat_g: b.fat_g ?? null, water_oz: b.water_oz ?? null, serving: b.serving ?? null, barcode: b.barcode ?? null, sodium_mg: b.sodium_mg ?? null, fiber_g: b.fiber_g ?? null, portions: b.portions ?? 1 });
+    const food = (b: any) => ({ label: b.label || 'Water', calories: b.calories ?? null, protein_g: b.protein_g ?? null, carbs_g: b.carbs_g ?? null, fat_g: b.fat_g ?? null, water_oz: b.water_oz ?? null, serving: b.serving ?? null, barcode: b.barcode ?? null, sodium_mg: b.sodium_mg ?? null, fiber_g: b.fiber_g ?? (b.calories ? Math.round(b.calories / 100) : null), sat_fat_g: b.sat_fat_g ?? (b.calories ? Math.round(b.calories / 90) : null), estimated: [...(b.estimated || []), ...(b.calories ? ['fiber_g', 'sat_fat_g'].filter(k => b[k] == null) : [])], portions: b.portions ?? 1 });
     // ?q= over older foods and a few USDA ones; "fail" and "off" preview the other outcomes.
     if (p === '/api/v1/dashboard/health/foods/search') {
       await wait(500);
@@ -1745,7 +1747,7 @@ async function route(method: string, path: string, body?: any): Promise<any> {
       const has = (label: string) => q.split(/\s+/).every(w => label.toLowerCase().includes(w));
       const status = q.length < 3 ? 'short' : q === 'fail' ? 'failed' : q === 'off' ? 'off' : 'ok';
       const usda = (id: number, label: string, brand: string | null, portions: [string, number][], n: [number, number, number, number, number | null, number | null]) =>
-        ({ id, label, brand, barcode: null, unit: 'g', portions: [...portions, ['100 g', 100] as [string, number]].map(([name, amount]) => ({ name, amount })), per100: { calories: n[0], protein_g: n[1], carbs_g: n[2], fat_g: n[3], sodium_mg: n[4], fiber_g: n[5] } });
+        ({ id, label, brand, barcode: null, unit: 'g', portions: [...portions, ['100 g', 100] as [string, number]].map(([name, amount]) => ({ name, amount })), per100: { calories: n[0], protein_g: n[1], carbs_g: n[2], fat_g: n[3], sodium_mg: n[4], fiber_g: n[5], sat_fat_g: Math.round((n[3] ?? 0) * 3) / 10 } });
       const foods = [
         usda(1, 'Egg, whole, boiled or poached', null, [['1 egg', 50], ['1 cup', 135]], [143, 12.5, 0.7, 9.6, 129, 0]),
         usda(2, 'Lasagna, with meat', null, [['1 piece', 206], ['1 cup', 250]], [135, 8, 11.6, 6.3, 305, 1.1]),
@@ -1850,7 +1852,7 @@ async function route(method: string, path: string, body?: any): Promise<any> {
       if (!fav) fail(404, 'Not found.');
       const n = body.portions || 1;
       const times = (v: number | null | undefined) => (v == null ? null : Math.round(v * n * 10) / 10);
-      log({ ...fav!, calories: times(fav!.calories), protein_g: times(fav!.protein_g), carbs_g: times(fav!.carbs_g), fat_g: times(fav!.fat_g), water_oz: times(fav!.water_oz), sodium_mg: times(fav!.sodium_mg), fiber_g: times(fav!.fiber_g), portions: n, eaten_on: body.eaten_on }, 'favorite');
+      log({ ...fav!, calories: times(fav!.calories), protein_g: times(fav!.protein_g), carbs_g: times(fav!.carbs_g), fat_g: times(fav!.fat_g), water_oz: times(fav!.water_oz), sodium_mg: times(fav!.sodium_mg), fiber_g: times(fav!.fiber_g), sat_fat_g: times(fav!.sat_fat_g), portions: n, eaten_on: body.eaten_on }, 'favorite');
       savePlan(state);
       return { nutrition: mockNutrition(state, today) };
     }

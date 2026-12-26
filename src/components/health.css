@@ -195,6 +195,7 @@
 .hp-lf-size select { width: 100%; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid #2c6a80; border-radius: 8px; background: #04222e; color: #dcecf6; font: inherit; font-size: 14px; }
 .hp-lf-portion dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--lf-line); border-radius: 12px; background: var(--lf-line); }
 .hp-lf-portion dl div { padding: 10px 12px; background: #061926; }
+.hp-lf-portion dl div:first-child { grid-column: 1 / -1; }
 .hp-lf-portion dt { color: var(--lf-dim); font-size: 11px; }
 .hp-lf-portion dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .hp-lf-go { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -210,12 +211,13 @@
 .hp-servings input, .hp-form .hp-servings input { min-width: 0; width: 100%; padding: 0; border: 0; border-inline: 1px solid #2c6a80; border-radius: 0; background: none; color: #fff; font-size: 15px; text-align: center; }
 .hp-servings-field { display: grid; justify-items: start; gap: 5px; color: #9bb7c9; font-size: 11px; }
 .hp-each { color: #8ba6b8; font-size: 12px; }
+.hp-guess { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #1d3a55; color: #a9d4f5; font-size: 11px; font-style: normal; }
 .hp-each b { color: #dcecf6; font-weight: 600; }
 .hp-more-nutrients summary { color: #7fd8e6; font-size: 12px; cursor: pointer; }
 .hp-more-nutrients > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
 
 /* Sodium and fiber for a day (SodiumFiber) */
-.hp-nutrients { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.hp-nutrients { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .hp-nutrients li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; justify-content: space-between; padding: 8px 12px; border: 1px solid #1f4a60; border-radius: 10px; background: #06192699; font-size: 13px; }
 .hp-nutrients span { color: #a7bdd2; }
 .hp-nutrients b { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -238,7 +240,9 @@
   .hp-lf-badge { flex-basis: 42px; height: 42px; }
   .hp-lf-list { padding: 2px 10px; }
   .hp-lf-row, .hp-lf-pick { gap: 10px; }
-  .hp-nutrients li { padding: 8px 10px; }
+  .hp-nutrients { gap: 6px; }
+  .hp-nutrients li { display: grid; align-content: start; padding: 8px; font-size: 12px; }
+  .hp-nutrients b { white-space: normal; }
   .hp-lf-ways { gap: 8px; }
   .hp-lf-way { padding: 12px 6px 10px; }
   .hp-lf-way strong { font-size: 13px; }

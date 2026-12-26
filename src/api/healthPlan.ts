@@ -28,8 +28,8 @@ export interface TrainingProgram {
 export interface NutritionTargets {
   calories: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null;
   water_oz: number | null; sleep_hours: number | null;
-  /** Sodium is a limit, fiber a goal (migration 0136; absent before it). */
-  sodium_mg?: number | null; fiber_g?: number | null;
+  /** Sodium and saturated fat are limits, fiber a goal (migration 0136; absent before it). */
+  sodium_mg?: number | null; fiber_g?: number | null; sat_fat_g?: number | null;
   /** Body goals under Progress, each with where it started from (migrations 0132–0133; absent before them). */
   target_weight_kg?: number | null; start_weight_kg?: number | null;
   target_body_fat_percent?: number | null; start_body_fat_percent?: number | null;
@@ -41,9 +41,11 @@ export interface FoodNutrients {
   potassium_mg?: number | null; caffeine_mg?: number | null; alcohol_g?: number | null;
   /** Vitamins and minerals, unit in the key: `{ vitamin_d_mcg: 2 }`. */
   micros?: Record<string, number> | null;
+  /** Which of these Athena estimated because no label gave them, like `['fiber_g']`. */
+  estimated?: string[] | null;
 }
-/** A day's sums. `known` of the day's `foods` had a number, so the real total is higher when they differ. */
-export type NutrientSums = Record<string, { total: number; known: number; foods: number }>;
+/** A day's sums. `known` of the day's `foods` had a number, so the real total is higher when they differ; `estimated` of those are Athena's estimates. */
+export type NutrientSums = Record<string, { total: number; known: number; foods: number; estimated?: number }>;
 export interface NutritionTotals { calories: number; protein_g: number; carbs_g: number; fat_g: number; water_oz: number }
 /** How an entry arrived: typed, estimated from a photo, a barcode lookup, a starred favorite, told to Athena in words, picked from USDA's database. */
 export type EntrySource = 'manual' | 'photo' | 'barcode' | 'favorite' | 'described' | 'usda';
