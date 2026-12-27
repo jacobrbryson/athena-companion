@@ -317,12 +317,19 @@ function DetailsPanel({ detail, busy, onSave, onEnd, onAsk }: {
   const [severity, setSeverity] = useState<HealthSeverity>(s.severity);
   const [startedAt, setStartedAt] = useState(s.startedAt);
   const [endsOn, setEndsOn] = useState(endValue);
+  const [result, setResult] = useState<'saved' | 'failed' | null>(null);
   useEffect(() => { setSymptom(s.symptom); setSeverity(s.severity); setStartedAt(s.startedAt); setEndsOn((active ? s.endsOn : s.resolvedAt) || ''); }, [s.symptom, s.severity, s.startedAt, s.endsOn, s.resolvedAt, active]);
   const dirty = symptom.trim() !== s.symptom || severity !== s.severity || startedAt !== s.startedAt || endsOn !== endValue;
   const badEnd = !!endsOn && endsOn < startedAt;
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!dirty || badEnd || busy === 'details') return;
+    setResult(null);
+    setResult(await onSave({ symptom: symptom.trim(), severity, startedAt, endsOn: endsOn || null }) ? 'saved' : 'failed');
+  }
   return <section className="hp-panel hw-details">
     <header><h2><Icon name="calendar" /> Details</h2></header>
-    <form className="dashboard-form hw-form" onSubmit={e => { e.preventDefault(); if (dirty && !badEnd) void onSave({ symptom: symptom.trim(), severity, startedAt, endsOn: endsOn || null }); }}>
+    <form className="dashboard-form hw-form" onSubmit={submit}>
       <label>What you noticed
         <input value={symptom} maxLength={200} onChange={e => setSymptom(e.target.value)} required />
       </label>
@@ -343,6 +350,10 @@ function DetailsPanel({ detail, busy, onSave, onEnd, onAsk }: {
       {badEnd && <small className="hp-error">The end can’t be before the start.</small>}
       <div className="hw-form-actions">
         <button className="dashboard-chat-cta" type="submit" disabled={!dirty || badEnd || busy === 'details'}>{busy === 'details' ? 'Saving…' : 'Save details'} <span>↗</span></button>
+        <span className="hw-result" role="status">
+          {result === 'saved' && !dirty && <span className="hw-saved"><Icon name="check" /> Details saved</span>}
+          {result === 'failed' && dirty && <span className="hp-error">That didn’t save. Try again.</span>}
+        </span>
         {active && <button type="button" className="community-link" disabled={!!busy} onClick={() => { if (window.confirm(`End the health watch on ${s.personName}? Their checks stop.`)) void onEnd(); }}>{busy === 'end' ? 'Ending…' : 'Feeling better — end watch'}</button>}
       </div>
     </form>

@@ -35,6 +35,9 @@
 .hw-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
 .hw-form-row input, .hw-form-row select { width: 100%; min-width: 0; }
 .hw-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 4px; }
+.hw-result:empty { display: none; }
+.hw-saved { display: inline-flex; align-items: center; gap: 6px; color: #6ee7a8; font-size: 13px; }
+.hw-saved svg { width: 16px; height: 16px; }
 .hw-form-actions .dashboard-chat-cta, .hw-log .dashboard-chat-cta { margin-top: 0; }
 .hw-form input[type="date"], .hw-form input[type="datetime-local"] { color-scheme: dark; }
 .hw-kinds { display: flex; gap: 8px; }
