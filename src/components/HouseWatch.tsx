@@ -84,7 +84,7 @@ export function StancePanel({ enabled }: { enabled: boolean }) {
       </div>
       <button type="button" className="ps-btn" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Close' : 'Change stance'}</button>
     </header>
-    {data.stance !== 'home' && <p className="hsw-note">{data.note} Pushes wait for your quiet hours to end; the app shows everything right away.</p>}
+    {data.stance !== 'home' && <p className="hsw-note">{data.note} Pushes wait for your quiet hours to end, except I need help; the app shows everything right away.</p>}
     <Approval a={a} />
     {open && !a.card && <>
       <label className="hsw-until">Back around (optional) <input type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} /><small>Athena asks then. It never lowers itself.</small></label>
@@ -215,8 +215,8 @@ export function SafetyCheckin() {
       <button type="button" className={`hsw-big is-safe${shown.mine === 'safe' ? ' is-picked' : ''}`} aria-pressed={shown.mine === 'safe'} disabled={busy} onClick={() => void reply('safe')}>I'm safe</button>
       <button type="button" className={`hsw-big is-help${shown.mine === 'help' ? ' is-picked' : ''}`} aria-pressed={shown.mine === 'help'} disabled={busy} onClick={() => void reply('help')}>I need help</button>
     </div>
-    {shown.mine && <p>{shown.mine === 'safe' ? "You're marked safe." : 'The adults in your family will see that you need help.'}</p>}
-    <p><strong>If someone is in danger, call 911.</strong> Athena doesn't call for you, and at night phones may stay quiet until morning. Missions can wait until this is over.</p>
+    {shown.mine && <p>{shown.mine === 'safe' ? "You're marked safe." : 'Athena is alerting the other adults in your family.'}</p>}
+    <p><strong>If someone is in danger, call 911.</strong> Athena doesn't call for you, and a phone may be silenced or offline. Missions can wait until this is over.</p>
     {others.length > 0 && <ul>{others.map(p => <li key={p.name} className={p.status ? `is-${p.status}` : ''}>{p.name}: {p.status === 'safe' ? 'safe' : p.status === 'help' ? 'needs help' : 'no answer yet'}</li>)}</ul>}
     {error && <p className="hsw-error" role="alert">{error}</p>}
   </section>;
