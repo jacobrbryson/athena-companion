@@ -1,20 +1,43 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { SectionTabs } from './PageTabs';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { DashboardIcon } from './icons';
 import { GroceryList, useGroceryList, useProvisions } from './GroceryList';
 import { Icon } from './HealthPage';
 import { HOME_MODES, type HomeMode } from './homeModes';
 
-/** The switch across the top of Home. */
-export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (mode: HomeMode) => void }) {
-  const bar = useRef<HTMLDivElement>(null);
-  // On a phone the bar scrolls sideways: keep the chosen mode in sight, without moving the page.
+/** The menu button beside Ask Athena (owner, 2026-12-27): which arrangement of Home to show. */
+export function HomeModeMenu({ mode, onChange }: { mode: HomeMode; onChange: (mode: HomeMode) => void }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const items = () => [...(wrap.current?.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]') ?? [])];
+  const close = () => { setOpen(false); button.current?.focus(); };
   useEffect(() => {
-    const nav = bar.current?.querySelector<HTMLElement>('.property-nav');
-    const tab = nav?.querySelector<HTMLElement>('[aria-selected=true]');
-    if (nav && tab) nav.scrollLeft += tab.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - tab.offsetWidth) / 2;
-  }, [mode]);
-  return <div className="dh-modes" ref={bar}>
-    <SectionTabs tabs={HOME_MODES} active={mode} onChange={onChange} label="Dashboard mode" panelId="home-mode-panel" />
+    if (!open) return;
+    wrap.current?.querySelector<HTMLButtonElement>('[aria-checked=true]')?.focus();
+    const outside = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!open) return;
+    if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    if (e.key === 'Tab') { setOpen(false); return; }
+    const all = items(), at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === 'ArrowDown' ? (at + 1) % all.length : e.key === 'ArrowUp' ? (at + all.length - 1) % all.length : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : null;
+    if (next === null) return;
+    e.preventDefault();
+    all[next]?.focus();
+  };
+  const current = HOME_MODES.find(m => m.id === mode)!;
+  return <div className="dh-mode-menu" ref={wrap} onKeyDown={onKeyDown}>
+    <button ref={button} type="button" className="dh-mode-button" aria-haspopup="menu" aria-expanded={open} aria-label={`Dashboard mode: ${current.label}`} onClick={() => setOpen(o => !o)}>
+      <DashboardIcon name={current.icon} bare /><span>{current.label}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+    </button>
+    {open && <div className="dh-mode-list" role="menu" aria-label="Dashboard mode">
+      {HOME_MODES.map(m => <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === mode} tabIndex={-1} onClick={() => { onChange(m.id); close(); }}>
+        <DashboardIcon name={m.icon} bare /><span className="dh-mode-text"><strong>{m.label}</strong><small>{m.title}</small></span>{m.id === mode && <i aria-hidden="true">✓</i>}
+      </button>)}
+    </div>}
   </div>;
 }
 

@@ -292,8 +292,31 @@
 
 /* Modes (owner, 2026-12-27): the switch, a one-line heading, and the same
    rhythm inside a focused mode as down the briefing. */
-.dh-modes { margin-bottom: var(--dh-gap); }
-.dh-modes .property-nav { overflow-x: auto; scrollbar-width: none; }
+/* The mode menu, to the right of Ask Athena and the same height. */
+.dashboard-home > .dashboard-toolbar { position: relative; z-index: 5; }
+.dh-mode-menu { position: relative; align-self: stretch; }
+.dh-mode-button { display: flex; align-items: center; gap: 9px; height: 100%; min-height: 36px; padding: 0 12px; border: 1px solid #436177; border-radius: 7px; background: #041722cf; color: #b5d9ea; font-size: 12px; cursor: pointer; }
+.dh-mode-button:hover, .dh-mode-button[aria-expanded=true] { border-color: #38c8ff; color: #e8f3ff; }
+.dh-mode-button > svg { width: 16px; height: 16px; flex: none; }
+.dh-mode-list { position: absolute; top: calc(100% + 6px); right: 0; width: min(310px, calc(100vw - 36px)); max-height: 70vh; overflow-y: auto; padding: 6px; border: 1px solid #2a5578; border-radius: 12px; background: #061826; box-shadow: 0 14px 40px #000a; }
+.dh-mode-list > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 7px 10px; border-radius: 8px; color: #e8f3ff; text-align: left; cursor: pointer; }
+.dh-mode-list > button:hover, .dh-mode-list > button:focus-visible { background: #0d3049; }
+/* Two kinds of icon, a 36px picture and a drawn one: give both the same slot. */
+.dh-mode-menu span.dashboard-icon { flex: none; width: 36px; height: 34px; }
+.dh-mode-button span.dashboard-icon { margin: -6px -6px -6px -8px; transform: scale(.72); }
+.dh-mode-menu svg.dashboard-icon { width: 20px; height: 20px; padding: 0; flex: none; }
+.dh-mode-list svg.dashboard-icon { margin: 0 8px; }
+.dh-mode-list .dh-mode-text { flex: 1; min-width: 0; display: grid; }
+.dh-mode-list strong { font-size: 14px; font-weight: 600; }
+.dh-mode-list small { color: #a7bdd2; font-size: 12.5px; }
+.dh-mode-list i { color: #38c8ff; font-style: normal; }
+.dh-mode-button:focus-visible, .dh-mode-list > button:focus-visible { outline: 2px solid #67ddff; outline-offset: 1px; }
+/* A phone hides the toolbar; Home keeps it for this one button. */
+@media (max-width: 700px) {
+  .dashboard-home > .dashboard-toolbar { display: flex; }
+  .dashboard-home > .dashboard-toolbar > :is(time, .ask-athena) { display: none; }
+  .dh-mode-button { min-height: 44px; font-size: 14px; }
+}
 .dh-mode { display: grid; gap: var(--dh-gap); overflow-x: visible; }
 .dh-mode > * { margin: 0; min-width: 0; }
 .dh-mode-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }

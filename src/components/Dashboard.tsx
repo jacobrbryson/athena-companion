@@ -41,7 +41,7 @@ import { Websites } from './Websites';
 import { FitbitSide, FitbitTiles, fitbitNights, fitbitTake } from './FitbitHealth';
 import { HealthOverview, Icon, MACROS, ProgramWeek, TodayFoodLog } from './HealthPage';
 import { BloodPressureCard } from './BloodPressure';
-import { GroceryCard, HomeModeHead, HomeModeSwitch } from './HomeModeCards';
+import { GroceryCard, HomeModeHead, HomeModeMenu } from './HomeModeCards';
 import { ReadinessPanel, ReadinessStrip, useReadiness } from './Readiness';
 import { homeModeFrom, storedHomeMode, storeHomeMode, withHomeMode, type HomeMode } from './homeModes';
 import { PageHeader } from './PageHeader';
@@ -2242,7 +2242,6 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
       notice={propertyIssues.error ? <EmptyCta text="Issues couldn’t load." action="Retry" onClick={propertyIssues.retry} /> : proj.error ? <EmptyCta text="Property projects couldn’t load." action="Retry" onClick={proj.reload} /> : undefined}
       onOpen={go('Property')} onSecurity={() => setPropertyTab('property-security')} onProjects={() => setPropertyTab('property-projects')} onProject={openProject} />;
 
-    const switcher = <HomeModeSwitch mode={homeMode} onChange={setHomeMode} />;
     // Alerts are never a mode's to hide: these sit at the top of every one.
     const alerts = <>
       {data.summary.error && <p className="dashboard-notice" role="status">Connected data is unavailable. {data.summary.error}</p>}
@@ -2270,8 +2269,7 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
       };
       const { tiles, rows } = body[homeMode];
       return <>
-        {switcher}
-        <div id="home-mode-panel" role="tabpanel" aria-labelledby={`tab-${homeMode}`} className={`dh-mode hp dh-mode-${homeMode}`}>
+        <div className={`dh-mode hp dh-mode-${homeMode}`}>
           <HomeModeHead mode={homeMode} />
           {alerts}
           {homeMode === 'work' && workBanner}
@@ -2282,7 +2280,6 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     }
 
     return <>
-      {switcher}
       <HomeHero greeting={greeting} firstName={firstName} blurb={blurb} nodes={nodes} />
       {alerts}
       {workBanner}
@@ -2344,7 +2341,7 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
   }
 
   if (!compact) return <main className="dashboard-content dashboard-home">
-    <div className="dashboard-toolbar"><time dateTime={new Date().toISOString()}>{new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</time><button onClick={() => onAsk('')} className="ask-athena">ϟ <span>Ask Athena…</span> ↗</button></div>
+    <div className="dashboard-toolbar"><time dateTime={new Date().toISOString()}>{new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</time><button onClick={() => onAsk('')} className="ask-athena">ϟ <span>Ask Athena…</span> ↗</button><HomeModeMenu mode={homeMode} onChange={setHomeMode} /></div>
     {homeBriefing()}
     <section className="dashboard-bottom"><div><span className="dashboard-eyebrow">A MOMENT WITH ATHENA</span><h2>Whatever’s on your mind,<br />you don’t have to carry it alone.</h2><button className="dashboard-chat-cta" onClick={() => onAsk('')}>Let’s talk <span>↗</span></button></div><div className="dashboard-utilities"><button onClick={() => onPanel('memory')}>Explore memories <span>↗</span></button><button onClick={() => onPanel('photo')}>Share a moment <span>↗</span></button><button onClick={() => onPanel('integrations')}>Connected apps <span>↗</span></button><button onClick={() => setSourcesOpen(true)}>News sources <span>↗</span></button><button onClick={() => setPlansOpen(true)}>Places <span>↗</span></button></div></section>
     <footer className="dashboard-footer"><span><i /> YOUR SPACE. YOUR PACE.</span><span>LIVE · UPDATES ARRIVE ON THEIR OWN</span></footer>
