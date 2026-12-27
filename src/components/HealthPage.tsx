@@ -446,7 +446,7 @@ export function HealthOverview({ recovery, sleep, strain, weighIns, readiness, w
 // ---------------------------------------------------------------------------
 // Program week
 // ---------------------------------------------------------------------------
-function ProgramWeek({ program, loading, onEdit, onMarked, onAsk, onViewAll }: { program: TrainingProgram | null; loading: boolean; onEdit: () => void; onMarked: (p: TrainingProgram) => void; onAsk: (t: string) => void; onViewAll: () => void }) {
+export function ProgramWeek({ program, loading, onEdit, onMarked, onAsk, onViewAll }: { program: TrainingProgram | null; loading: boolean; onEdit: () => void; onMarked: (p: TrainingProgram) => void; onAsk: (t: string) => void; onViewAll: () => void }) {
   const healthPlanApi = useHealthPlanApi();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');

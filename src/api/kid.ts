@@ -15,7 +15,7 @@ export interface KidStep {
   /** Null until the step has been opened; opening starts its clock. */
   dueAt: string | null;
   /** Which game finishes a 'game' step (12-17); absent on older servers, which only had I Spy. */
-  game?: 'ispy' | 'taste' | null;
+  game?: 'ispy' | 'taste' | 'readiness' | null;
 }
 export interface KidGuardian { name: string; level: number; role: string }
 export interface KidHome {
@@ -288,6 +288,19 @@ export const ispyApi = {
   giveClue: (uuid: string, key: string) => api.post<{ game: IspyGame }>(`${ISPY}/rounds/${uuid}/clue`, { key }),
   askClue: (uuid: string) => api.post<{ game: IspyGame }>(`${ISPY}/rounds/${uuid}/ask-clue`, {}),
   photo: (uuid: string) => api.blob(`${ISPY}/rounds/${uuid}/photo`),
+};
+
+/** The Ready Keepers (12-27): a kid counts their share of the family's supplies. */
+export interface KeepersReport { level?: 'good' | 'low' | 'out' | null; amount?: number | null; working?: number | null }
+export interface KeepersItem {
+  key: string; name: string; kind: 'level' | 'count'; emoji: string; ask: string; tip: string;
+  /** Asked after the count, for things that may not work. */
+  working?: string; words?: Record<'good' | 'low' | 'out', string>; report: KeepersReport | null;
+}
+export interface KeepersState { title: string; locked: boolean; opensAt: string | null; live: boolean; total: number; done: number; finished: boolean; items: KeepersItem[]; say: string[] | null }
+export const keepersApi = {
+  state: () => api.get<{ readiness: KeepersState | null }>(`${BASE}/kid/readiness`),
+  report: (key: string, body: KeepersReport & { image?: string; contentType?: string }) => api.post<{ readiness: KeepersState }>(`${BASE}/kid/readiness/items/${encodeURIComponent(key)}`, body),
 };
 
 /** The Great Taste Quest (12-17): 100 foods, 1-5 stars, want to try, or never had it. */

@@ -18,6 +18,7 @@ import { mockCollectionsRoute } from './collections';
 import { mockWorkItems } from './workItems';
 import { mockProvisions, mockMealImage, mockGroceryAdd, mockGroceryBought } from './provisions';
 import { mockHouseWatch, mockHouseApprove } from './houseWatch';
+import { mockReadiness } from './readiness';
 import { mockReviewRuns, mockWorkspaceReviews } from './workspaceReviews';
 import { ISPY_CLUES } from '../src/api/ispyDemo';
 
@@ -1332,6 +1333,8 @@ async function route(method: string, path: string, body?: any): Promise<any> {
     // Signal Relay (11-24): finished runs posted from the tablet. mock_offline = 'true' makes Base unreachable.
     if (p === '/api/v1/guardian-missions/kid/relay') return { saved: Array.isArray(body?.runs) ? body.runs.length : 0 };
     if (localStorage.getItem('mock_offline') === 'true') fail(503, 'offline');
+    const keepers = mockReadiness(method, p, body as Record<string, unknown> | undefined);
+    if (keepers !== undefined) return keepers;
     // The Great Taste Quest (12-17): a short list here; the server has 100. mock_taste_locked = 'true' shows the countdown.
     if (p.startsWith('/api/v1/guardian-missions/kid/taste')) {
       const FOODS = [['pizza', 'Pizza', 'meal'], ['strawberries', 'Strawberries', 'fruit'], ['broccoli', 'Broccoli', 'veg'], ['sushi', 'Sushi roll', 'meal'], ['olives', 'Olives', 'veg'], ['pancakes', 'Pancakes', 'breakfast'], ['mango', 'Mango', 'fruit'], ['tofu', 'Tofu', 'protein']].map(([key, name, group]) => ({ key, name, group }));
@@ -1432,7 +1435,7 @@ async function route(method: string, path: string, body?: any): Promise<any> {
     const fresh = () => ({
       guardian: true, name: 'Thomas',
       ready: [],
-      steps: [localStorage.getItem('mock_kid_taste') === 'true' ? { uuid: 'ks-taste', mission: 'The Great Taste Quest', premise: 'Athena has never tasted a single thing.', instruction: "Athena can't taste anything, so she needs a real expert. Rate 100 foods on your tablet!", safety: null, place: 'Anywhere, on your tablet', proof: 'game', game: 'taste', dueAt: new Date(Date.now() + 864e5).toISOString() } : localStorage.getItem('mock_kid_ispy') === 'true' ? { uuid: 'ks-ispy', mission: 'Teach Athena I Spy', premise: 'Athena can see through cameras, but she has never played I Spy. She needs two Guardians to teach her how.', instruction: 'Athena has never played I Spy, and she wants you to teach her. Take turns!', safety: { where: 'Inside the house', supervision: 'Ross or another adult is home', offLimits: "Outside, other people's rooms, and anything private" }, place: 'Inside the house', proof: 'game', dueAt: new Date(Date.now() + 864e5).toISOString() } : { uuid: 'ks-1', mission: 'Backyard Watcher', premise: 'Something moved past the backyard camera last night. Athena needs a Guardian to help her see.', instruction: 'Go to the front door and wave at the watcher.', safety: { where: 'Stay at the house.', supervision: 'Go with a parent or another Guardian.', offLimits: "Don't climb, enter, or get too close." }, place: 'Front door', proof: 'kid_confirm', dueAt: null }],
+      steps: [localStorage.getItem('mock_kid_keepers') === 'true' ? { uuid: 'ks-keep', mission: 'The Ready Keepers', premise: 'Athena wants to know the family is ready if the lights go out.', instruction: 'Count your part of the family supplies on your tablet.', safety: { where: 'Inside the house', supervision: 'A grown-up is home', offLimits: 'Medicine and cleaning cupboards, climbing, the garage' }, place: 'Inside the house', proof: 'game', game: 'readiness', dueAt: new Date(Date.now() + 864e5).toISOString() } : localStorage.getItem('mock_kid_taste') === 'true' ? { uuid: 'ks-taste', mission: 'The Great Taste Quest', premise: 'Athena has never tasted a single thing.', instruction: "Athena can't taste anything, so she needs a real expert. Rate 100 foods on your tablet!", safety: null, place: 'Anywhere, on your tablet', proof: 'game', game: 'taste', dueAt: new Date(Date.now() + 864e5).toISOString() } : localStorage.getItem('mock_kid_ispy') === 'true' ? { uuid: 'ks-ispy', mission: 'Teach Athena I Spy', premise: 'Athena can see through cameras, but she has never played I Spy. She needs two Guardians to teach her how.', instruction: 'Athena has never played I Spy, and she wants you to teach her. Take turns!', safety: { where: 'Inside the house', supervision: 'Ross or another adult is home', offLimits: "Outside, other people's rooms, and anything private" }, place: 'Inside the house', proof: 'game', dueAt: new Date(Date.now() + 864e5).toISOString() } : { uuid: 'ks-1', mission: 'Backyard Watcher', premise: 'Something moved past the backyard camera last night. Athena needs a Guardian to help her see.', instruction: 'Go to the front door and wave at the watcher.', safety: { where: 'Stay at the house.', supervision: 'Go with a parent or another Guardian.', offLimits: "Don't climb, enter, or get too close." }, place: 'Front door', proof: 'kid_confirm', dueAt: null }],
       reveals: [{ uuid: 'r-1', title: 'The Gateway Watch Post', reveal: 'You helped Athena practice seeing people on the doorbell camera.' }],
       trails: [{ uuid: 'm-1', title: 'Backyard Watcher', stops: ['done', 'current', 'locked', 'locked', 'locked'] }],
       me: { level: 4, role: 'Builder', levelProgress: 80, xp: 20, xpPerLevel: 25, finds: 3, trailKeys: 10, mapPieces: 1, missionsStarted: 2, topSkill: { name: 'Morse code', badge: '📡', level: 'learning' } },
@@ -2910,6 +2913,8 @@ Sam` };
     mockChoreDone[id] = actionId === 'complete_chore';
     return { success: true, action: { uuid: `direct-${Date.now()}`, action_id: actionId, status: 'done', approval: 'human' } };
   }
+  const ready = mockReadiness(method, p, body as Record<string, unknown> | undefined);
+  if (ready !== undefined) return ready;
   // The security stance, the check-in and heads-up alerts.
   const house = mockHouseWatch(method, p, body as Record<string, unknown> | undefined, a => proposals.push(a as unknown as (typeof proposals)[number]));
   if (house !== undefined) return house;

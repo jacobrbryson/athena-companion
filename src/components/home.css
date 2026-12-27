@@ -289,6 +289,17 @@
 .dashboard-home { --dh-gap: 15px; }
 .dashboard-home > :is(.dashboard-notice, .work-strip, .dh-change-strip, .dh-stats) { margin: 0 0 var(--dh-gap); }
 .dashboard-home > .dh-row { margin-top: var(--dh-gap); }
+
+/* Modes (owner, 2026-12-27): the switch, a one-line heading, and the same
+   rhythm inside a focused mode as down the briefing. */
+.dh-modes { margin-bottom: var(--dh-gap); }
+.dh-modes .property-nav { overflow-x: auto; scrollbar-width: none; }
+.dh-mode { display: grid; gap: var(--dh-gap); overflow-x: visible; }
+.dh-mode > * { margin: 0; min-width: 0; }
+.dh-mode-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.dh-mode-head h1 { margin: 0; font-size: 26px; font-weight: 600; }
+.dh-mode-head p { margin: 2px 0 0; color: #a7bdd2; font-size: 14px; }
+.dh-mode .dt-row > :only-child { grid-column: 1 / -1; }
 @media (max-width: 700px) { .dashboard-home { --dh-gap: 12px; } }
 
 /* Nutrition: a HomeStat like its neighbours, laid out by the shared aside rules

@@ -71,4 +71,5 @@ export function warmLazyPages(delayMs = 4000) {
   }, delayMs);
 }
 export const TasteQuest = split(() => import('./components/TasteQuest').then((m) => m.TasteQuest));
+export const KeepersQuest = split(() => import('./components/KeepersQuest').then((m) => m.KeepersQuest));
 export const KidFood = split(() => import('./components/KidFood').then((m) => m.KidFood));

@@ -39,7 +39,11 @@ import { DashboardIcon } from './icons';
 import { PointsOfInterest, Neighbors, LocalEvents, PlaceReminders, ContactAvatar, eventWhen, isPastEvent } from './Community';
 import { Websites } from './Websites';
 import { FitbitSide, FitbitTiles, fitbitNights, fitbitTake } from './FitbitHealth';
-import { HealthOverview, Icon, MACROS, TodayFoodLog } from './HealthPage';
+import { HealthOverview, Icon, MACROS, ProgramWeek, TodayFoodLog } from './HealthPage';
+import { BloodPressureCard } from './BloodPressure';
+import { GroceryCard, HomeModeHead, HomeModeSwitch } from './HomeModeCards';
+import { ReadinessPanel, ReadinessStrip, useReadiness } from './Readiness';
+import { homeModeFrom, storedHomeMode, storeHomeMode, withHomeMode, type HomeMode } from './homeModes';
 import { PageHeader } from './PageHeader';
 import { CalendarOverview } from './CalendarPage';
 import { FamilyOverview } from './FamilyPage';
@@ -861,6 +865,15 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
   const now = useNow(30000);
   // The briefing's own reads and filters; nothing is fetched on the section pages.
   const home = useHomeExtras(section === 'Dashboard' && !compact);
+  const readinessBoard = useReadiness(section === 'Dashboard' && !compact);
+  // Home's mode (owner, 2026-12-27): the address, else the last one this browser used.
+  const [lastMode, setLastMode] = useState(storedHomeMode);
+  const homeMode = homeModeFrom(location.search, lastMode);
+  const setHomeMode = (mode: HomeMode) => {
+    storeHomeMode(mode);
+    setLastMode(mode);
+    navigate({ pathname: location.pathname, search: withHomeMode(location.search, mode) }, { replace: true });
+  };
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>(loadCollapsed);
   const isCollapsed = (id: string) => collapsedMap[id] ?? isPhoneWidth();
   const toggleCollapsed = (id: string) => {
@@ -2093,11 +2106,11 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     };
     // A week of recovery for the Recovery & sleep tile's chart (in its aside, like Nutrition's rings).
     const recoveryWeek = ready(summary?.recovery) ? week(scoredDays, r => r.recovery_score).map(d => d.value) : [];
-    const statStrip = <div className="dh-stats">
-      {!working && <RightNowCard data={data.rightNow.data} loading={data.rightNow.loading} error={data.rightNow.error} onAsk={onAsk} onManage={() => setPlansOpen(true)} />}
-      {/* Recovery and last night's sleep share one tile: both come from WHOOP and both open Health.
-          A Fitbit has no recovery score, so its wearer gets sleep and steps instead. */}
-      {fitbitWorn ? <HomeStat icon="StatSleep" className="dh-stat-recovery" label="Sleep & steps" onClick={go('Health')} tone="idle"
+    // Each tile on its own, so a mode can pick the ones that serve it.
+    const rightNowTile = !working && <RightNowCard data={data.rightNow.data} loading={data.rightNow.loading} error={data.rightNow.error} onAsk={onAsk} onManage={() => setPlansOpen(true)} />;
+    // Recovery and last night's sleep share one tile: both come from WHOOP and both open Health.
+    // A Fitbit has no recovery score, so its wearer gets sleep and steps instead.
+    const recoveryTile = fitbitWorn ? <HomeStat icon="StatSleep" className="dh-stat-recovery" label="Sleep & steps" onClick={go('Health')} tone="idle"
         value={fitbitSleep[0] ? hoursMinutes(fitbitSleep[0].hours_asleep) : '—'}
         note={!ready(summary?.fitbit) ? statusText[summary!.fitbit!.status] : fitbitSleep[0] ? 'asleep' : 'No sleep recorded'}
         detail={ready(summary?.fitbit) ? fitbitToday?.steps != null ? `${fitbitToday.steps.toLocaleString()} steps so far today` : 'No steps synced today' : undefined}
@@ -2110,24 +2123,26 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
         chip={readiness && !whoopDown ? <span className={`readiness readiness-${readiness.level}`}>{readiness.label}</span> : undefined}
         note={!ready(summary?.recovery) ? (summary ? statusText[summary.recovery.status] : 'Loading…') : recoveryDelta ? `${recoveryDelta.delta > 0 ? '+' : ''}${recoveryDelta.delta} points vs ${recoveryDelta.previous.date}` : readiness?.headline || 'No scored result'}
         freshness={ready(summary?.recovery) && recovery && recovery.date < localDay() ? `Last reading ${recovery.date === localDay(new Date(Date.now() - 86_400_000)) ? 'yesterday' : dateLabel(`${recovery.date}T12:00:00Z`, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}` : undefined}
-        aside={recoveryWeek.filter(v => v != null).length >= 2 ? <Spark tone="green" values={recoveryWeek} label="Recovery over the last seven calendar days" /> : undefined} />}
+        aside={recoveryWeek.filter(v => v != null).length >= 2 ? <Spark tone="green" values={recoveryWeek} label="Recovery over the last seven calendar days" /> : undefined} />;
+    const nutritionTile = <>
       <NutritionStat food={home.plan.data?.nutrition ?? null} targets={home.plan.data?.targets ?? null} macros={MACROS} loading={home.plan.loading} onClick={() => setFoodOpen(true)} />
       {foodOpen && <TodayFoodLog food={home.plan.data?.nutrition ?? null} targets={home.plan.data?.targets ?? null} onClose={() => setFoodOpen(false)} onChanged={home.setNutrition} />}
-      <HomeStat icon="StatCalendar" className="dh-stat-event" label={lead ? `Next event · ${lead.ongoing ? 'on now' : dayWord(lead.event)}` : 'Next event'} onClick={go('Calendar')} tone={lead?.ongoing ? 'warn' : 'idle'}
+    </>;
+    const eventTile = <HomeStat icon="StatCalendar" className="dh-stat-event" label={lead ? `Next event · ${lead.ongoing ? 'on now' : dayWord(lead.event)}` : 'Next event'} onClick={go('Calendar')} tone={lead?.ongoing ? 'warn' : 'idle'}
         value={lead ? eventTime(lead.event, timeZone) : ready(summary?.calendar) ? 'Clear' : '—'}
         note={lead ? lead.event.title : ready(summary?.calendar) ? 'Nothing timed coming up' : summary ? statusText[summary.calendar.status] : 'Loading…'}
         detail={lead ? (lead.ongoing ? 'On now' : `in ${untilLabel(lead.ms)}`) : undefined} freshness={staleChecked('calendar')}
-        aside={lead ? <span className="dh-event-kind" title={eventKind(lead.event).label}><DashboardIcon name={eventKind(lead.event).icon} /></span> : undefined} />
-      {/* Open tasks is Google Tasks plus open Jira issues (owner, 2026-11-17): the same list as the Tasks card, which it scrolls to. */}
-      <HomeStat icon="Tasks" className="dh-stat-tasks" label="Open tasks" onClick={showTasks} tone={overdueTasks ? 'warn' : 'idle'}
+        aside={lead ? <span className="dh-event-kind" title={eventKind(lead.event).label}><DashboardIcon name={eventKind(lead.event).icon} /></span> : undefined} />;
+    // Open tasks is Google Tasks plus open Jira issues (owner, 2026-11-17): the same list as the Tasks card, which it scrolls to.
+    const tasksTile = <HomeStat icon="Tasks" className="dh-stat-tasks" label="Open tasks" onClick={showTasks} tone={overdueTasks ? 'warn' : 'idle'}
         value={tasksReadable ? `${openTaskCount}` : '—'}
         note={!tasksReadable ? (summary?.tasks ? statusText[summary.tasks.status] : summary ? 'Google Tasks and Jira aren’t connected' : 'Loading…')
           : [overdueTasks && `${overdueTasks} overdue`, dueTodayTasks && `${dueTodayTasks} due today`].filter(Boolean).join(' · ') || (openTaskCount ? 'Nothing overdue' : 'All done')}
         detail={tasksReadable && jiraOpen.length && ready(summary?.tasks) ? `${googleOpenCount} Google Tasks · ${jiraOpen.length} Jira` : undefined}
         freshness={staleChecked('tasks') || staleChecked('jira')}
         aside={tasksReadable && openTasks.length + jiraOpen.length ? <ShareBar label={`${overdueTasks} overdue · ${dueTodayTasks} due today · ${openTasks.length + jiraOpen.length - overdueTasks - dueTodayTasks} later or undated`}
-          parts={[{ value: overdueTasks, color: '#ff8267' }, { value: dueTodayTasks, color: '#e8c35c' }, { value: openTasks.length + jiraOpen.length - overdueTasks - dueTodayTasks, color: '#2f5468' }]} /> : undefined} />
-      <HomeStat icon="Weather" className="dh-stat-weather" label={sky?.town || 'Weather'} onClick={go('Community')}
+          parts={[{ value: overdueTasks, color: '#ff8267' }, { value: dueTodayTasks, color: '#e8c35c' }, { value: openTasks.length + jiraOpen.length - overdueTasks - dueTodayTasks, color: '#2f5468' }]} /> : undefined} />;
+    const weatherTile = <HomeStat icon="Weather" className="dh-stat-weather" label={sky?.town || 'Weather'} onClick={go('Community')}
         value={sky?.now.temperatureF != null ? `${Math.round(sky.now.temperatureF)}°` : '—'}
         note={sky ? `${sky.now.shortForecast || ''}${temps.length ? ` · H ${Math.round(Math.max(...temps))}° L ${Math.round(Math.min(...temps))}°` : ''}`
           : home.weather.loading ? 'Loading…' : home.weather.data?.status === 'no_place' ? 'Add a home place' : 'Unavailable'} freshness={sky ? staleFor(sky.checkedAt, 120, 'Forecast checked') : undefined}
@@ -2138,7 +2153,9 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
             <Icon name={icon} className={`cmp-sky-${icon}`} />
             <span><b>{degrees(d.highF)}</b><i> / {degrees(d.lowF)}</i></span>
           </span>;
-        }) : undefined} />
+        }) : undefined} />;
+    const statStrip = <div className="dh-stats">
+      {rightNowTile}{recoveryTile}{nutritionTile}{eventTile}{tasksTile}{weatherTile}
     </div>;
 
     // --- Your Day and Tasks (owner mockup, 2026-11-17) ------------------------
@@ -2151,7 +2168,7 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
       onCalendar={go('Calendar')} onTasks={showTasks} onWeather={go('Community')}
       onRemind={e => onAsk(`Remind me 15 minutes before "${e.title}" (${dateLabel(e.start, { timeZone, weekday: 'short' })} at ${eventTime(e, timeZone)}).`)} />;
     const tasksCard = <TasksPanel tasks={ready(summary?.tasks) ? openTasks : []} total={ready(summary?.tasks) ? summary!.tasks!.data!.total : 0} jira={jiraOpen}
-      today={taskToday} googleReady={ready(summary?.tasks)}
+      today={taskToday} googleReady={ready(summary?.tasks)} all={homeMode === 'tasks'} limit={homeMode === 'tasks' ? 30 : undefined}
       notes={<>
         {!ready(summary?.tasks) && <SourceNote source={summary?.tasks} name="Google Tasks" fix={fixFor('tasks')} />}
         {ready(summary?.tasks) && (summary!.tasks!.data!.unreadableLists || []).length > 0 && <p className="source-note">Couldn’t read {summary!.tasks!.data!.unreadableLists!.join(', ')}</p>}
@@ -2225,16 +2242,54 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
       notice={propertyIssues.error ? <EmptyCta text="Issues couldn’t load." action="Retry" onClick={propertyIssues.retry} /> : proj.error ? <EmptyCta text="Property projects couldn’t load." action="Retry" onClick={proj.reload} /> : undefined}
       onOpen={go('Property')} onSecurity={() => setPropertyTab('property-security')} onProjects={() => setPropertyTab('property-projects')} onProject={openProject} />;
 
-    return <>
-      <HomeHero greeting={greeting} firstName={firstName} blurb={blurb} nodes={nodes} />
+    const switcher = <HomeModeSwitch mode={homeMode} onChange={setHomeMode} />;
+    // Alerts are never a mode's to hide: these sit at the top of every one.
+    const alerts = <>
       {data.summary.error && <p className="dashboard-notice" role="status">Connected data is unavailable. {data.summary.error}</p>}
       <EmergencyBanner onAsk={onAsk} onPlaces={onPlaces} inline />
       <HouseWatchHome onSecurity={() => setPropertyTab('property-security')} />
       {vehicleDeadline}
-      <WorkBanner events={events} workingLocations={summary?.calendar.data?.workingLocations} timeZone={timeZone} now={now} jira={summary?.jira.status === 'ready' ? summary.jira.data : null} onOpen={go('Calendar')} onOpenWork={go('Work')} />
+    </>;
+    const workBanner = <WorkBanner events={events} workingLocations={summary?.calendar.data?.workingLocations} timeZone={timeZone} now={now} jira={summary?.jira.status === 'ready' ? summary.jira.data : null} onOpen={go('Calendar')} onOpenWork={go('Work')} />;
+
+    if (homeMode !== 'optimized') {
+      const row = (...kids: ReactNode[]) => <div className="dh-row dt-row dt-row-fit">{kids.map((k, i) => <Fragment key={i}>{k}</Fragment>)}</div>;
+      const groceryCard = <GroceryCard onProvisions={go('FamilyProvisions')} note={!summary || ready(summary.groceries) ? null : groceriesUnavailable()} />;
+      const body: Record<Exclude<HomeMode, 'optimized'>, { tiles: ReactNode; rows: ReactNode }> = {
+        work: { tiles: <>{eventTile}{tasksTile}</>, rows: <>{row(work, schedule)}{row(tasksCard, cards.mail)}</> },
+        tasks: { tiles: <>{tasksTile}{eventTile}</>, rows: <>{row(tasksCard, schedule)}{row(projects)}</> },
+        fitness: { tiles: <>{recoveryTile}{nutritionTile}{weatherTile}</>, rows: <>
+          <ProgramWeek program={home.plan.data?.program ?? null} loading={home.plan.loading} onEdit={go('Health')} onMarked={home.setProgram} onAsk={onAsk} onViewAll={go('Workouts')} />
+          {row(health, <BloodPressureCard onHistory={go('BloodPressure')} />)}
+        </> },
+        nutrition: { tiles: null, rows: row(
+          <section className="hp-panel">{home.plan.data ? <TodayFoodLog inline food={home.plan.data.nutrition} targets={home.plan.data.targets} onClose={() => {}} onChanged={home.setNutrition} />
+            : <p className="hp-empty">{home.plan.loading ? 'Loading today’s food…' : 'Today’s food couldn’t load.'}</p>}</section>, groceryCard) },
+        family: { tiles: <>{eventTile}{weatherTile}</>, rows: <>{row(familyCard, schedule)}{row(groceryCard)}</> },
+        house: { tiles: <>{weatherTile}</>, rows: <>{row(propertyCard)}<ReadinessPanel store={readinessBoard} /></> },
+      };
+      const { tiles, rows } = body[homeMode];
+      return <>
+        {switcher}
+        <div id="home-mode-panel" role="tabpanel" aria-labelledby={`tab-${homeMode}`} className={`dh-mode hp dh-mode-${homeMode}`}>
+          <HomeModeHead mode={homeMode} />
+          {alerts}
+          {homeMode === 'work' && workBanner}
+          {tiles && <div className="dh-stats">{tiles}</div>}
+          {rows}
+        </div>
+      </>;
+    }
+
+    return <>
+      {switcher}
+      <HomeHero greeting={greeting} firstName={firstName} blurb={blurb} nodes={nodes} />
+      {alerts}
+      {workBanner}
       {listCards('top')}
       <HomeChanges updates={updates} now={now} onOpen={area => onNavigate?.(area)} compact />
       {statStrip}
+      <ReadinessStrip store={readinessBoard} />
 
       {/* Tasks beside the day it is planned against (owner, 2026-11-13). */}
       {/* Your Day and Tasks get a row of their own so each has the width its summary needs. */}

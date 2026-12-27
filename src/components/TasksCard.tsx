@@ -145,7 +145,7 @@ export const openJira = (issues: JiraIssue[]) => issues.filter(i => i.statusCate
 
 const JIRA_ICON = <path d="M12 3 3 12l9 9 9-9-9-9Zm0 5.2L15.8 12 12 15.8 8.2 12 12 8.2Z" />;
 
-export function TasksPanel({ tasks, jira = [], today, limit = 5, notes, googleReady }: {
+export function TasksPanel({ tasks, jira = [], today, limit = 5, notes, googleReady, all }: {
   tasks: GoogleTask[]; total: number;
   /** Open Jira issues assigned to you, any site. */
   jira?: JiraIssue[];
@@ -154,6 +154,8 @@ export function TasksPanel({ tasks, jira = [], today, limit = 5, notes, googleRe
   notes?: ReactNode;
   /** False when Google Tasks can't be read; Jira still shows. */
   googleReady: boolean;
+  /** Home's Tasks mode: every open task, dated or not, instead of only what's near. */
+  all?: boolean;
 }) {
   const { done, striking, busy, note, setNote, tick, undo } = useTaskTicks();
   // The Add task drawer (owner, 2026-11-20), and what it says once it's added.
@@ -170,8 +172,8 @@ export function TasksPanel({ tasks, jira = [], today, limit = 5, notes, googleRe
   // In Progress or Ready to Start — In Progress first. The 7-day bars still
   // count everything open, since they're about the week ahead.
   const tomorrow = addDays(today, 1);
-  const near = tasks.filter(t => !!t.due && t.due <= tomorrow);
-  const jiraNear = jira.filter(i => started(i) || isReadyToStart(i));
+  const near = all ? tasks : tasks.filter(t => !!t.due && t.due <= tomorrow);
+  const jiraNear = all ? jira : jira.filter(i => started(i) || isReadyToStart(i));
   const toRows = (g: GoogleTask[], j: JiraIssue[]): Row[] => [
     ...g.map(t => ({ kind: 'google' as const, id: `g-${t.id}`, title: t.title, due: t.due, task: t })),
     ...j.map(i => ({ kind: 'jira' as const, id: `j-${i.site}-${i.key}`, title: i.title, due: i.due ? i.due.slice(0, 10) : null, issue: i, started: started(i) })),

@@ -182,7 +182,9 @@ export function useHomeExtras(enabled: boolean) {
   }, [enabled]);
   // A food logged from the Today log answers with the day's totals; the Nutrition stat takes them straight away.
   const setNutrition = (nutrition: NutritionDay) => setPlan(p => (p.data ? { ...p, data: { ...p.data, nutrition } } : p));
-  return { plan, weather, outlook, guardian, setNutrition };
+  /** A session marked done on Home's Fitness mode. */
+  const setProgram = (program: HealthPlan['program']) => setPlan(p => (p.data ? { ...p, data: { ...p.data, program } } : p));
+  return { plan, weather, outlook, guardian, setNutrition, setProgram };
 }
 
 /** The macros with a ring. Calories is the tile's number, so it has none; outsideIn sets the order. */

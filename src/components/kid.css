@@ -609,6 +609,13 @@
 @keyframes taste-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(calc(-4 * var(--k))); } }
 @media (prefers-reduced-motion: reduce) { .taste *, .taste-bubble { animation: none !important; } }
 .taste-card .taste-note { color: #9a6b47; }
+/* The Ready Keepers (12-27) reuses the Taste Quest's frame; only the counter is its own. */
+.keep-emoji { margin: 0; font-size: calc(84 * var(--k)); line-height: 1; }
+.keep-ask { margin: 0; font: 800 calc(20 * var(--k)) system-ui,sans-serif; }
+.keep-counter { display: flex; align-items: center; gap: calc(14 * var(--k)); }
+.keep-counter button { width: calc(68 * var(--k)); height: calc(68 * var(--k)); border-radius: 50%; background: #ffb400; color: #4a2b00; font: 900 calc(38 * var(--k))/1 system-ui,sans-serif; cursor: pointer; }
+.keep-counter button:disabled { opacity: .4; cursor: default; }
+.keep-counter input { width: calc(120 * var(--k)); height: calc(72 * var(--k)); border: 2px solid #c7b39f; border-radius: calc(16 * var(--k)); background: #fff; color: #4a2b00; text-align: center; font: 900 calc(38 * var(--k)) system-ui,sans-serif; }
 
 /* The kid Food tab is the Taste Quest only (owner, 12-18: kids don't log food). */
 .kid-food { display: flex; flex-direction: column; gap: calc(14 * var(--k)); }
