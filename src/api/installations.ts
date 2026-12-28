@@ -37,6 +37,10 @@ export type WindowsRelease =
   | { available: false }
   | { available: true; versionName: string; size: number | null; builtAt: string | null; notes: string | null };
 
+/** How long a download link works (core_api services/appRelease). Counted from when it
+ * arrives: a device whose clock is wrong would see `expiresAt` as already past. */
+export const LINK_LASTS_MS = 15 * 60_000;
+
 export const installationsApi = {
   list,
   windows: () => api.get<WindowsRelease>('/api/v1/windows/release'),

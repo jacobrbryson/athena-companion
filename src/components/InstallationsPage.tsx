@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { installationsApi, type Installation } from '../api/installations';
+import { installationsApi, LINK_LASTS_MS, type Installation } from '../api/installations';
 import { devicesApi } from '../api/companion';
 import { Panel, SectionPage, useSystemRead, type SectionContext } from './Dashboard';
 import { ago } from './Drawer';
@@ -64,7 +64,7 @@ function KidsPc() {
     setBusy(true); setNote(null);
     try {
       const made = await installationsApi.windowsLink();
-      setLink({ url: made.url, until: Date.parse(made.expiresAt) });
+      setLink({ url: made.url, until: Date.now() + LINK_LASTS_MS });
     } catch (e) {
       setNote((e as Error).message || 'Couldn’t make a download link. Please retry.');
     } finally { setBusy(false); }

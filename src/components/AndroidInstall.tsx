@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Label } from './Drawer';
 import { androidApi, type AndroidRelease } from '../api/companion';
+import { LINK_LASTS_MS } from '../api/installations';
 import { androidCall, isAndroidCompanion } from '../native/android';
 
 /**
@@ -40,7 +41,7 @@ export function AndroidInstall() {
     try {
       const res = await androidApi.link();
       const qr = await QRCode.toDataURL(res.url, { margin: 1, width: 240, errorCorrectionLevel: 'L' });
-      const next = { url: res.url, expiresAt: Date.parse(res.expiresAt), qr };
+      const next = { url: res.url, expiresAt: Date.now() + LINK_LASTS_MS, qr };
       setLink(next);
       setNow(Date.now());
       return next;
