@@ -26,6 +26,7 @@ export const SYSTEM_TABS = [
   { id: 'News', label: 'News', icon: 'SystemNews' },
   { id: 'Finance', label: 'Finance', icon: 'Finance' },
   { id: 'Models', label: 'Models', icon: 'SystemModels' },
+  { id: 'Installations', label: 'Installations', icon: 'SystemInstallations' },
 ] as const;
 export type SystemTab = typeof SYSTEM_TABS[number]['id'];
 export const SYSTEM_TAB_IDS: readonly string[] = SYSTEM_TABS.map(t => t.id);

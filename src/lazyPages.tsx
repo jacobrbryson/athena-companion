@@ -34,6 +34,7 @@ function split<C extends ComponentType<any>>(load: () => Promise<C>): (props: Co
 // Dashboard pages
 export const DoorToDoor = split(() => import('./components/DoorToDoor').then((m) => m.DoorToDoor));
 export const ModelsPage = split(() => import('./components/ModelsPage').then((m) => m.ModelsPage));
+export const InstallationsPage = split(() => import('./components/InstallationsPage').then((m) => m.InstallationsPage));
 export const EmergencyAlertSetup = split(() => import('./components/EmergencyAlertSetup').then((m) => m.EmergencyAlertSetup));
 export const Workplaces = split(() => import('./components/Workplaces').then((m) => m.Workplaces));
 export const WorkoutsPanel = split(() => import('./components/Workouts').then((m) => m.WorkoutsPanel));

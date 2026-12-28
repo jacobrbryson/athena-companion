@@ -16,7 +16,7 @@ import { buildFamilyRoster, type RosterRow } from './familyRoster';
 import { FamilyPeopleList } from './FamilyPeople';
 import { FamilyPersonEditor } from './FamilyPersonEditor';
 import { Drawer } from './Drawer';
-import { DoorToDoor, ModelsPage, EmergencyAlertSetup, Workplaces, WorkoutsPanel, NutritionPage, SymptomsPage, BloodPressurePage, LabsPage, PreventionPage, FamilyFinance, FamilyProvisions, FamilyTrading, ResearchPage, GuardiansPage, WorkspacePage, PropertySecurity } from '../lazyPages';
+import { DoorToDoor, ModelsPage, InstallationsPage, EmergencyAlertSetup, Workplaces, WorkoutsPanel, NutritionPage, SymptomsPage, BloodPressurePage, LabsPage, PreventionPage, FamilyFinance, FamilyProvisions, FamilyTrading, ResearchPage, GuardiansPage, WorkspacePage, PropertySecurity } from '../lazyPages';
 import { HealthWatchModal } from './HealthWatch';
 import { HealthWatchPage } from './HealthWatchPage';
 import { PersonPage } from './PersonPage';
@@ -79,7 +79,7 @@ const FAMILY_CARD_ROWS = 5;
 
 /** Open a console panel; `consentFor` opens Connected apps on that provider's consent prompt. */
 export type OpenPanel = (panel: 'integrations' | 'memory' | 'actions' | 'notifications' | 'knows' | 'photo' | 'devices', options?: { consentFor?: string }) => void;
-export type DashboardSection = 'Dashboard' | 'Property' | 'Today' | 'Calendar' | 'Health' | 'Family' | 'Community' | 'Mail' | 'Work' | 'Projects' | 'News' | 'System' | 'Finance' | 'Models' | 'Workouts' | 'Nutrition' | 'Symptoms' | 'BloodPressure' | 'Labs' | 'Prevention' | 'FamilyProvisions' | 'FamilyFinance' | 'FamilyTrading' | 'CommunityPlaces' | 'Research' | 'Guardians';
+export type DashboardSection = 'Dashboard' | 'Property' | 'Today' | 'Calendar' | 'Health' | 'Family' | 'Community' | 'Mail' | 'Work' | 'Projects' | 'News' | 'System' | 'Finance' | 'Models' | 'Installations' | 'Workouts' | 'Nutrition' | 'Symptoms' | 'BloodPressure' | 'Labs' | 'Prevention' | 'FamilyProvisions' | 'FamilyFinance' | 'FamilyTrading' | 'CommunityPlaces' | 'Research' | 'Guardians';
 // Icons live in ./icons — one registry, so a drawn icon looks the same in
 // the nav, on its card and in the phone's bottom bar.
 export { DashboardIcon } from './icons';
@@ -2337,6 +2337,7 @@ export function Dashboard({ section = 'Dashboard', firstName, onAsk, onPanel, on
     if (section === 'News') return NewsPage();
     if (section === 'Finance') return <FinancePage ctx={ctx} tabs={systemTabs('Finance')} />;
     if (section === 'Models') return <ModelsPage ctx={ctx} tabs={systemTabs('Models')} />;
+    if (section === 'Installations') return <InstallationsPage ctx={ctx} tabs={systemTabs('Installations')} />;
     if (section === 'System') return SystemPage();
   }
 

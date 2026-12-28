@@ -13,8 +13,17 @@ import { AndroidRegistration } from './native/AndroidRegistration';
 import { LegalPage } from './pages/LegalPage';
 import { SmsConsentPage } from './pages/SmsConsentPage';
 import { OAuthCallback } from './pages/OAuthCallback';
+import { LinkPc } from './pages/LinkPc';
+import { pendingPc } from './api/linkPc';
 import { dashboardRoutePaths } from './dashboardRoutes';
 import { GuardiansConsentPrompt } from './components/GuardiansConsent';
+
+/** A Windows PC asking to be linked. The request is kept before signing in leaves the page. */
+function Link() {
+  useState(pendingPc);
+  const { status } = useAuth();
+  return status === 'authenticated' ? <LinkPc /> : <Home />;
+}
 
 /** Home: Athena when signed in, otherwise the sign-in gate. */
 function Home() {
@@ -50,6 +59,7 @@ export default function App() {
           <Route path="/sms-consent" element={<SmsConsentPage />} />
           {/* Every Google consent returns here (one redirect URI for all of them). */}
           <Route path="/oauth/google/callback" element={<OAuthCallback />} />
+          <Route path="/link" element={<Link />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

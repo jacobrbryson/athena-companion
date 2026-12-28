@@ -18,6 +18,7 @@ import { mockCollectionsRoute } from './collections';
 import { mockWorkItems } from './workItems';
 import { mockProvisions, mockMealImage, mockGroceryAdd, mockGroceryBought } from './provisions';
 import { mockHouseWatch, mockHouseApprove } from './houseWatch';
+import { mockInstallations } from './installations';
 import { mockReadiness } from './readiness';
 import { mockReviewRuns, mockWorkspaceReviews } from './workspaceReviews';
 import { ISPY_CLUES } from '../src/api/ispyDemo';
@@ -2581,6 +2582,7 @@ Sam` };
     return { items: [...items].sort((a, b) => String(b.received_at).localeCompare(String(a.received_at))) };
   }
   if (p === '/api/v1/dashboard/news') return dashboardNews();
+  if (p === '/api/v1/system/installations') return mockInstallations();
   if (p.startsWith('/api/v1/system/')) return mockSystemBilling(p, new URLSearchParams(window.location.search));
   if (p === '/api/v1/session') return { session: { uuid: 'mock-session', mode: 'companion' } };
   if (p === '/api/v1/chat-images' && method === 'GET') return { images: [...mockChatImages.values()].filter((i) => i.kind === 'made' && i.status === 'ready').reverse() };
@@ -2743,6 +2745,10 @@ Sam` };
   if (p === '/api/v1/devices' && method === 'GET') return devices;
   if (p === '/api/v1/devices/pairing-code') return { code: 'K7QP-3XMV', device_uuid: 'd-new', expires_in: 600 };
   if (method === 'DELETE' && p.startsWith('/api/v1/devices/')) return { success: true };
+  if (p === '/api/v1/devices/link/people') return { children: [{ uuid: 'c1', name: 'Robin' }, { uuid: 'c2', name: 'Alex' }] };
+  if (p === '/api/v1/devices/link/approve') { if (!/^ctmg-?7szs$/i.test((body as { code?: string })?.code || '')) fail(400, "That code doesn't match. Type the one Athena shows on the PC."); return { success: true }; }
+  if (p === '/api/v1/windows/release') return { available: true, versionName: '1.26.361.1501', size: 2_100_000, builtAt: '2026-12-27T15:01:00Z', notes: null };
+  if (p === '/api/v1/windows/release/link') return { url: 'https://storage.googleapis.com/athena-android-releases/windows/AthenaSetup-1.26.361.1501.exe?X-Goog-Signature=mock', expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(), versionName: '1.26.361.1501' };
   if (p === '/api/v1/android/release') {
     return { available: true, versionCode: 262721530, versionName: '2026.09.29.1530', size: 128470920, builtAt: '2026-09-29T15:30:00Z', notes: null };
   }

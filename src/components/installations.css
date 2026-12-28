@@ -1,0 +1,23 @@
+/* System → Installations (InstallationsPage.tsx). Badges are Models' (.mdl-badge). */
+.ins-list { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.ins-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 3fr); gap: 12px 20px; align-items: start; padding: 12px 14px; border: 1px solid #244453; border-radius: 9px; background: #04161fcc; }
+.ins-name strong { display: block; color: #dcecf6; font-size: 13px; font-weight: 550; overflow-wrap: anywhere; }
+.ins-row small { display: block; margin-top: 3px; color: #8fadbe; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.ins-row dl { display: grid; grid-template-columns: 1.4fr 1.2fr .8fr; gap: 12px; margin: 0; }
+.ins-row dt { margin-bottom: 4px; color: #7fa8bc; font: 9px/1.6 ui-monospace,monospace; letter-spacing: .12em; text-transform: uppercase; }
+.ins-row dd { margin: 0; color: #dcecf6; font-size: 12px; }
+.ins-row .mdl-badge { margin-left: 0; }
+.ins-about, .ins-steps { max-width: 72ch; color: #b5ccd9; font-size: 13px; line-height: 1.6; }
+.ins-about { margin: 12px 0 0; }
+.ins-steps { display: grid; gap: 6px; margin: 12px 0 0; padding-left: 18px; list-style: disc; }
+.ins-steps strong { color: #dcecf6; font-weight: 600; }
+.ins-get { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+.ins-get small { color: #8fadbe; font-size: 12px; }
+.ins-button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 18px; border: 1px solid #2b9ec4; border-radius: 9px; background: #0a5d80; color: #f2fbff; font-size: 13px; font-weight: 600; }
+.ins-button:hover { background: #0c6f98; }
+.ins-button:disabled { opacity: .55; }
+.ins-quiet { border-color: #2a5468; background: transparent; }
+@media (max-width: 720px) {
+  .ins-row { grid-template-columns: 1fr; }
+  .ins-row dl { grid-template-columns: 1fr 1fr; }
+}

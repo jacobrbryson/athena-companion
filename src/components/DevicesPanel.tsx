@@ -113,7 +113,7 @@ export function DevicesPanel({ onClose }: { onClose: () => void }) {
               <li key={d.uuid} className="rounded border border-emerald-500/10 bg-white/[0.02] px-3 py-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-sm">
-                    {d.platform === 'car' ? '🚗' : '📱'} {d.name}
+                    {d.platform === 'car' ? '🚗' : d.platform === 'windows' ? '💻' : '📱'} {d.name}
                   </span>
                   <button onClick={() => void revoke(d.uuid)} className="rounded border border-red-400/40 px-2 py-1 font-mono text-[10px] uppercase text-red-300 hover:bg-red-500/10">
                     remove

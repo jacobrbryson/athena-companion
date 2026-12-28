@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { pendingPc } from '../api/linkPc';
 import { takeGoogleRedirectResult } from '../auth/googleRedirect';
 
 /**
@@ -43,7 +44,7 @@ export function OAuthCallback() {
         return;
       }
       signIn(signInResult.credential)
-        .then(() => navigate('/', { replace: true }))
+        .then(() => navigate(pendingPc() ? '/link' : '/', { replace: true }))
         .catch((err: { status?: number }) => {
           const status = err?.status;
           setProblem(status === 429 ? 'Too many attempts. Wait, then retry.' : status === 401 ? 'Identity not recognized.' : status === 503 ? 'Access verification is unavailable. Please retry.' : 'Sign-in could not finish. Please retry.');

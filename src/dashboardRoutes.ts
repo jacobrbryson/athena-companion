@@ -5,7 +5,7 @@ const SECTION_PATHS: Record<DashboardSection, string> = {
   Family: '/family', FamilyProvisions: '/family/provisions', FamilyFinance: '/family/finance', FamilyTrading: '/family/trading', Community: '/community', CommunityPlaces: '/community/points-of-interest', Property: '/properties', Work: '/work', Research: '/research', Guardians: '/guardians',
   System: '/system', Calendar: '/system/calendar', Mail: '/system/mail',
   Projects: '/system/projects', News: '/system/news',
-  Finance: '/system/finance', Models: '/system/models',
+  Finance: '/system/finance', Models: '/system/models', Installations: '/system/installations',
 };
 
 export function dashboardPath(section: DashboardSection): string {
